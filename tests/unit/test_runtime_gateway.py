@@ -1,7 +1,9 @@
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
+from adapters.runtime.dify import DifyRuntimeAdapter, normalize_dify_base_url
 from adapters.runtime.mock import MockRuntimeAdapter
 from adapters.runtime.protocol import RuntimeConfig
 from services.runtime_gateway.gateway import RuntimeGateway
@@ -48,3 +50,53 @@ def test_gateway_adapter_registry_keys() -> None:
         "n8n",
         "langgraph",
     }
+
+
+def test_normalize_dify_base_url() -> None:
+    assert normalize_dify_base_url("http://localhost/v1/workflows/run") == "http://localhost"
+    assert normalize_dify_base_url("http://localhost/") == "http://localhost"
+    assert normalize_dify_base_url("http://localhost") == "http://localhost"
+
+
+@pytest.mark.asyncio
+async def test_dify_workflow_execute_payload() -> None:
+    adapter = DifyRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="dify",
+        endpoint="http://localhost/v1/workflows/run",
+        auth_config={"api_key": "app-test-key"},
+    )
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.content = b'{"workflow_run_id":"run_1","task_id":"task_1","data":{"status":"succeeded","outputs":{"answer":"ok"}}}'
+    mock_response.json.return_value = {
+        "workflow_run_id": "run_1",
+        "task_id": "task_1",
+        "data": {"status": "succeeded", "outputs": {"answer": "ok"}},
+    }
+
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.__aexit__.return_value = None
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("adapters.runtime.dify.httpx.AsyncClient", return_value=mock_client):
+        result = await adapter.execute(
+            config,
+            {"query": "处理 ACME 询盘", "task_input": {"customer": "ACME"}},
+            {"agent_code": "sales-agent", "user_id": "allen"},
+        )
+
+    assert result.status == "success"
+    assert result.output["outputs"]["answer"] == "ok"
+    assert result.output["workflow_run_id"] == "run_1"
+    call_kwargs = mock_client.post.await_args
+    assert call_kwargs.args[0] == "http://localhost/v1/workflows/run"
+    body = call_kwargs.kwargs["json"]
+    assert body["response_mode"] == "blocking"
+    assert body["user"] == "allen"
+    assert body["inputs"]["query"] == "处理 ACME 询盘"
+    assert body["inputs"]["customer"] == "ACME"
+    assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer app-test-key"

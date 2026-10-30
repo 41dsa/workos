@@ -21,7 +21,7 @@ type Draft = {
 };
 
 const PROVIDER_HINT: Record<string, string> = {
-  dify: "例如 https://api.dify.ai 或自建 Dify 地址",
+  dify: "填 Base URL，如 http://localhost（不要带 /v1/workflows/run）",
   coze: "例如 https://api.coze.cn",
   n8n: "例如 https://n8n.example.com",
   langgraph: "例如 https://langgraph.example.com",

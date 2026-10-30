@@ -36,3 +36,10 @@ Sales / Customer Service / SCM / HR / GTM / IPD / Knowledge / Operations / Finan
 ## Runtime
 
 Agent 绑定 `runtime_id`。reasoning 步骤可走 RuntimeGateway（默认 Mock）。外部 Runtime 通过 Adapter 接入，业务层不直连厂商 SDK。
+
+### Dify Workflow
+
+- 页面 Endpoint 填 **Base URL**（如 `http://localhost`）；也可粘贴完整 `http://localhost/v1/workflows/run`，Adapter 会自动截成 Base。
+- API Key：Dify 应用的 Workflow API Key（`Authorization: Bearer …`）。
+- 执行：`POST {base}/v1/workflows/run`，body 为 `{ inputs, response_mode: "blocking", user }`（与官方 curl 一致；同步执行使用 blocking）。
+- 仅 reasoning 步骤走 Dify；Skill / Tool 仍走本系统 Tool Mesh。

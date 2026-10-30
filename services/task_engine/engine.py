@@ -418,6 +418,11 @@ class TaskEngine:
                     "agent_code": agent_code,
                     "step_type": step_type,
                     "context_keys": list(context.keys()),
+                    "user_id": str(
+                        context.get("user_id")
+                        or (context.get("user") or {}).get("id")
+                        or "workos"
+                    ),
                 },
             )
             return {
