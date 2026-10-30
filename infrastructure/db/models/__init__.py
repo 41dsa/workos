@@ -26,6 +26,12 @@ from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
 from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
 from infrastructure.db.models.task import TaskExecutionModel, TaskModel, ToolCallModel
 from infrastructure.db.models.tool import ToolModel, ToolVersionModel
+from infrastructure.db.models.workflow import (
+    EnterpriseEventModel,
+    EventSubscriptionModel,
+    WorkflowModel,
+    WorkflowRunModel,
+)
 
 __all__ = [
     "OrganizationModel",
@@ -58,4 +64,8 @@ __all__ = [
     "ApprovalModel",
     "BusinessObjectModel",
     "IntegrationModel",
+    "WorkflowModel",
+    "WorkflowRunModel",
+    "EnterpriseEventModel",
+    "EventSubscriptionModel",
 ]

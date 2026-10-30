@@ -72,3 +72,33 @@ export type Integration = {
   last_sync_at?: string | null;
   created_at?: string | null;
 };
+
+export type Workflow = {
+  id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  trigger_type: string;
+  status: string;
+};
+
+export type EnterpriseEvent = {
+  id: string;
+  type: string;
+  source: string;
+  subject_type?: string | null;
+  subject_id?: string | null;
+  payload: Record<string, unknown>;
+  status: string;
+  created_at?: string | null;
+};
+
+export type EventSubscription = {
+  id: string;
+  name: string;
+  event_type: string;
+  source_filter?: string | null;
+  workflow_id?: string | null;
+  agent_id?: string | null;
+  enabled: boolean;
+};

@@ -5,6 +5,7 @@ from apps.api.app.api.v1 import (
     approvals,
     auth,
     business_objects,
+    events,
     health,
     integrations,
     knowledge,
@@ -14,6 +15,7 @@ from apps.api.app.api.v1 import (
     tasks,
     tools,
     users,
+    workflows,
 )
 
 api_router = APIRouter()
@@ -30,3 +32,5 @@ api_router.include_router(runtimes.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(business_objects.router)
 api_router.include_router(integrations.router)
+api_router.include_router(workflows.router)
+api_router.include_router(events.router)

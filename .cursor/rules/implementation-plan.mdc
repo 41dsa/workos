@@ -68,7 +68,10 @@ Status: Done
 
 ## Stage 9 — Workflow, Event Engine
 
-Status: Pending
+Status: Done
+
+- 落地 workflows / workflow_runs / enterprise_events / event_subscriptions；WorkflowEngine（agent_task/notify）；EventEngine（publish→subscription→workflow）；Seed 供应链延期 Demo；前端 `/app/automation/workflows`；迁移 `20261031_0007`。
+- 验收：`test_workflow_event_api` 通过；`erp.supplier.delayed` 分发 workflow_run COMPLETED。
 
 ## Stage 10 — Observability, Audit
 
