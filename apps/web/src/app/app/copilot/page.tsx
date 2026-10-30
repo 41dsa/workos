@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
-import { StatusBadge } from "@/components/common/status-badge";
+import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
 import { ExecutionTimeline } from "@/components/execution/timeline";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { useTaskEvents } from "@/hooks/use-task-events";
@@ -157,7 +157,9 @@ export default function CopilotPage() {
               >
                 <div className="line-clamp-2 font-medium text-ink">{task.title}</div>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted">{task.current_step ?? "—"}</span>
+                  <span className="text-xs text-muted">
+                    {formatStatusLabel(task.current_step ?? "—")}
+                  </span>
                   <StatusBadge status={task.status} />
                 </div>
               </button>
