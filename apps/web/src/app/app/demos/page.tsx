@@ -18,6 +18,12 @@ const SYSTEM_LABEL: Record<string, string> = {
   "business-object": "业务对象",
 };
 
+const DEMO_CODE_LABEL: Record<string, string> = {
+  inquiry: "客户询盘",
+  "supplier-risk": "供应链风险",
+  "knowledge-qa": "知识问答",
+};
+
 function formatSystems(systems: string[]): string {
   return systems.map((item) => SYSTEM_LABEL[item] || item).join("、");
 }
@@ -109,11 +115,11 @@ export default function DemosPage() {
   return (
     <div className="space-y-6">
       <section className="border border-line bg-panel p-6">
-        <div className="text-sm text-muted">Stage 12 · End-to-End</div>
+        <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          三条验收链路：客户询盘（CRM/ERP + 审批）、供应链风险（ERP 事件 → Workflow → OA）、知识问答（检索 +
-          来源）。Tool 经 Mock Adapter 访问企业系统。
+          三条验收链路：客户询盘（查系统 + 审批）、供应链风险（事件驱动工作流）、知识问答（检索并带来源）。
+          工具经企业适配器访问模拟 CRM / ERP / OA。
         </p>
       </section>
 
@@ -125,7 +131,9 @@ export default function DemosPage() {
           const busy = busyCode === demo.code;
           return (
             <article key={demo.code} className="flex flex-col border border-line bg-panel p-5">
-              <div className="text-xs uppercase tracking-wide text-muted">{demo.code}</div>
+              <div className="text-xs tracking-wide text-muted">
+                {DEMO_CODE_LABEL[demo.code] || demo.code}
+              </div>
               <h2 className="mt-2 text-xl font-semibold text-ink">{demo.name}</h2>
               <p className="mt-2 flex-1 text-sm text-muted">{demo.description}</p>
               <div className="mt-3 text-xs text-muted">

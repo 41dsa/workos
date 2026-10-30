@@ -22,7 +22,7 @@ DEMO_CATALOG: list[dict[str, Any]] = [
     {
         "code": "inquiry",
         "name": "Demo 1：客户询盘",
-        "description": "Sales Agent → CRM/ERP → 报价 → R4 审批 → 发送客户 → Trace",
+        "description": "销售 Agent → 查 CRM/ERP → 生成报价 → R4 审批 → 发送客户 → 留下 Trace",
         "agent_code": "sales-agent",
         "systems": ["mock-crm", "mock-erp"],
         "prompt": "处理 ACME 500台 X100 询盘",
@@ -30,7 +30,7 @@ DEMO_CATALOG: list[dict[str, Any]] = [
     {
         "code": "supplier-risk",
         "name": "Demo 2：供应链风险",
-        "description": "ERP 延期事件 → Workflow → SCM Agent → OA 通知采购",
+        "description": "ERP 延期事件 → 工作流 → 供应链 Agent → OA 通知采购",
         "agent_code": "scm-agent",
         "systems": ["mock-erp", "mock-oa"],
         "prompt": "Supplier A 延期，评估供应链风险",
@@ -38,7 +38,7 @@ DEMO_CATALOG: list[dict[str, Any]] = [
     {
         "code": "knowledge-qa",
         "name": "Demo 3：知识问答",
-        "description": "Knowledge Agent → Hybrid Retrieval → Business Object Context → 带来源回答",
+        "description": "知识 Agent → 混合检索 → 业务对象上下文 → 带来源回答",
         "agent_code": "knowledge-agent",
         "systems": ["knowledge", "business-object"],
         "prompt": "X100 售后政策是什么？",
