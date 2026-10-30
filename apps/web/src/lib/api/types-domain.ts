@@ -65,6 +65,7 @@ export type Runtime = {
   endpoint?: string | null;
   capabilities: string[];
   status: string;
+  has_api_key?: boolean;
   created_at?: string | null;
   updated_at?: string | null;
 };

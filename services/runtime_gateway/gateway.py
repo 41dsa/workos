@@ -45,6 +45,47 @@ class RuntimeGateway:
             raise NotFoundError("Runtime 不存在")
         return model
 
+    def update_runtime(
+        self,
+        runtime_id: UUID,
+        *,
+        endpoint: str | None = None,
+        api_key: str | None = None,
+        status: str | None = None,
+        name: str | None = None,
+        fields_set: set[str] | None = None,
+    ) -> RuntimeModel:
+        model = self.get_runtime(runtime_id)
+        changed = fields_set or set()
+
+        if "name" in changed and name is not None:
+            model.name = name
+        if "endpoint" in changed:
+            cleaned = (endpoint or "").strip() or None
+            model.endpoint = cleaned
+        if "api_key" in changed:
+            auth = dict(model.auth_config or {})
+            key = (api_key or "").strip()
+            if key:
+                auth["api_key"] = key
+            else:
+                auth.pop("api_key", None)
+                auth.pop("token", None)
+            model.auth_config = auth
+        if "status" in changed and status is not None:
+            model.status = status
+        elif "endpoint" in changed or "api_key" in changed:
+            # 配好 endpoint 后自动改为已连接；清空 endpoint 则断开
+            if model.endpoint:
+                model.status = "active"
+            elif model.code != "mock-runtime":
+                model.status = "disconnected"
+
+        self._session.add(model)
+        self._session.commit()
+        self._session.refresh(model)
+        return model
+
     def _config_from_model(self, model: RuntimeModel) -> RuntimeConfig:
         return RuntimeConfig(
             runtime_id=str(model.id),

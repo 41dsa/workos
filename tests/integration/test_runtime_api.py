@@ -78,3 +78,34 @@ def test_mock_runtime_health_and_execute(
     data = execute.json()["data"]
     assert data["status"] == "success"
     assert data["output"]["runtime"] == "mock"
+
+
+def test_update_coze_runtime_endpoint(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    runtimes = client.get("/api/v1/runtimes", headers=auth_headers).json()["data"]
+    coze = next(item for item in runtimes if item["code"] == "coze-runtime")
+
+    updated = client.put(
+        f"/api/v1/runtimes/{coze['id']}",
+        headers=auth_headers,
+        json={
+            "endpoint": "https://api.coze.cn",
+            "api_key": "test-coze-key",
+        },
+    )
+    assert updated.status_code == 200
+    body = updated.json()["data"]
+    assert body["endpoint"] == "https://api.coze.cn"
+    assert body["status"] == "active"
+    assert body["has_api_key"] is True
+    assert "api_key" not in body
+
+    restored = client.put(
+        f"/api/v1/runtimes/{coze['id']}",
+        headers=auth_headers,
+        json={"endpoint": None, "api_key": "", "status": "disconnected"},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["data"]["status"] == "disconnected"
+    assert restored.json()["data"]["endpoint"] is None
