@@ -12,6 +12,7 @@ from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
 from infrastructure.db.models.agent import AgentModel
 from infrastructure.db.repositories.task_repository import TaskRepository
 from services.approval_service.service import ApprovalService
+from services.observability_service.service import ObservabilityService
 from services.planner.plan_builder import build_execution_plan, plan_to_dict
 from services.policy_service.service import PolicyService
 
@@ -22,6 +23,7 @@ class TaskEngine:
         self._repo = TaskRepository(session)
         self._policy = PolicyService(session)
         self._approvals = ApprovalService(session)
+        self._observability = ObservabilityService(session)
 
     def create_task(
         self,
@@ -279,6 +281,7 @@ class TaskEngine:
                         },
                     )
                     self._session.commit()
+                    self._safe_rebuild_trace(task_id)
                     return self.get_task(task_id)
 
                 output = self._execute_step(
@@ -300,6 +303,7 @@ class TaskEngine:
                 execution.plan = plan
                 execution.context = context
                 self._session.commit()
+                self._safe_rebuild_trace(task_id)
                 return self.get_task(task_id)
 
             model.status = TaskStatus.COMPLETED
@@ -316,6 +320,7 @@ class TaskEngine:
             plan["status"] = "completed"
             execution.plan = plan
             self._session.commit()
+            self._safe_rebuild_trace(task_id)
             return self.get_task(task_id)
         except Exception as exc:  # noqa: BLE001 - convert to task failure state
             model.status = TaskStatus.FAILED
@@ -325,6 +330,7 @@ class TaskEngine:
             execution.error = {"message": str(exc), "type": type(exc).__name__}
             execution.completed_at = datetime.now(UTC)
             self._session.commit()
+            self._safe_rebuild_trace(task_id)
             raise WorkOSError("TASK_FAILED", str(exc), status_code=500) from exc
 
     def _execute_step(
@@ -434,3 +440,10 @@ class TaskEngine:
         if model is None:
             raise NotFoundError("Task 不存在")
         return model
+
+    def _safe_rebuild_trace(self, task_id: UUID) -> None:
+        try:
+            self._observability.rebuild_from_task(task_id)
+            self._session.commit()
+        except Exception:  # noqa: BLE001 - observability must not break task path
+            self._session.rollback()

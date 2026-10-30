@@ -67,6 +67,19 @@ class ApprovalService:
         )
         self._session.add(model)
         self._session.flush()
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="system",
+            action="approval.created",
+            resource_type="approval",
+            resource_id=model.id,
+            after_data={
+                "task_id": str(task_id),
+                "action_type": action_type,
+                "risk_level": risk_level,
+            },
+        )
         return _to_approval(model)
 
     def list_approvals(self, *, status: str | None = None) -> list[Approval]:
@@ -95,6 +108,16 @@ class ApprovalService:
         model.comment = comment
         model.decided_at = datetime.now(UTC)
         self._session.flush()
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="user",
+            actor_id=approver_id,
+            action="approval.approved",
+            resource_type="approval",
+            resource_id=model.id,
+            after_data={"task_id": str(model.task_id), "comment": comment},
+        )
         if resume_task:
             from services.task_engine.engine import TaskEngine
 
@@ -116,6 +139,16 @@ class ApprovalService:
         model.comment = comment
         model.decided_at = datetime.now(UTC)
         self._session.flush()
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="user",
+            actor_id=approver_id,
+            action="approval.rejected",
+            resource_type="approval",
+            resource_id=model.id,
+            after_data={"task_id": str(model.task_id), "comment": comment},
+        )
         from services.task_engine.engine import TaskEngine
 
         TaskEngine(self._session).mark_rejected(model.task_id, comment=comment)

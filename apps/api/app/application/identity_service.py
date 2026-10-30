@@ -12,6 +12,7 @@ from infrastructure.security.password import verify_password
 
 class IdentityService:
     def __init__(self, session: Session) -> None:
+        self._session = session
         self._repo = IdentityRepository(session)
 
     def authenticate(self, username: str, password: str) -> tuple[User, str]:
@@ -29,6 +30,17 @@ class IdentityService:
                 "organization_id": str(user.organization_id) if user.organization_id else None,
                 "roles": [role.code for role in user.roles],
             },
+        )
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="user",
+            actor_id=user.id,
+            action="auth.login",
+            resource_type="user",
+            resource_id=user.id,
+            metadata={"username": user.username},
+            commit=True,
         )
         return user, token
 

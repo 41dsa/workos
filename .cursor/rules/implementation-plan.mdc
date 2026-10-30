@@ -75,7 +75,10 @@ Status: Done
 
 ## Stage 10 — Observability, Audit
 
-Status: Pending
+Status: Done
+
+- 落地 audit_logs / traces / trace_spans；AuditService（只增不删）；ObservabilityService（metrics、Trace 树、rebuild）；Task/Approval/Integration/Login 写入审计与 Trace；API `/observability/*` `/audit-logs`；前端 `/app/observability` `/app/governance`；迁移 `20261031_0008`。
+- 验收：`test_observability_api` 通过；Trace 树非空；audit 含 `auth.login`。
 
 ## Stage 11 — 前端完整页面和交互
 

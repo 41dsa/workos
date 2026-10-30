@@ -115,6 +115,15 @@ class IntegrationService:
             upserted += 1
         model.status = "connected"
         model.last_sync_at = datetime.now(UTC)
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="system",
+            action="integration.sync",
+            resource_type="integration",
+            resource_id=model.id,
+            after_data={"provider": model.provider, "upserted": upserted},
+        )
         self._session.commit()
         return {
             "integration_id": str(model.id),

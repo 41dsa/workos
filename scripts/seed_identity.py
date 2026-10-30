@@ -94,6 +94,8 @@ PERMISSIONS = [
     ("workflow", "write"),
     ("event", "read"),
     ("event", "write"),
+    ("observability", "read"),
+    ("audit", "read"),
 ]
 
 
@@ -119,6 +121,8 @@ ROLE_PERMISSION_MAP = {
         "workflow:write",
         "event:read",
         "event:write",
+        "observability:read",
+        "audit:read",
     ],
     "employee": [
         "organization:read",
@@ -130,6 +134,7 @@ ROLE_PERMISSION_MAP = {
         "business_object:read",
         "workflow:read",
         "event:read",
+        "observability:read",
     ],
     "auditor": [
         "user:read",
@@ -144,6 +149,8 @@ ROLE_PERMISSION_MAP = {
         "integration:read",
         "workflow:read",
         "event:read",
+        "observability:read",
+        "audit:read",
     ],
     "ai_operator": [
         "organization:read",
@@ -162,6 +169,7 @@ ROLE_PERMISSION_MAP = {
         "workflow:write",
         "event:read",
         "event:write",
+        "observability:read",
     ],
 }
 

@@ -9,6 +9,7 @@ from apps.api.app.api.v1 import (
     health,
     integrations,
     knowledge,
+    observability,
     organizations,
     runtimes,
     skills,
@@ -34,3 +35,4 @@ api_router.include_router(business_objects.router)
 api_router.include_router(integrations.router)
 api_router.include_router(workflows.router)
 api_router.include_router(events.router)
+api_router.include_router(observability.router)

@@ -102,3 +102,52 @@ export type EventSubscription = {
   agent_id?: string | null;
   enabled: boolean;
 };
+
+export type ObservabilityMetrics = {
+  task_count: number;
+  task_success_rate: number;
+  approval_pending: number;
+  average_latency_ms: number;
+  total_tokens: number;
+  total_cost: number;
+  tool_call_count: number;
+  agent_success_rate: number;
+};
+
+export type TraceSpan = {
+  id: string;
+  trace_id: string;
+  parent_span_id?: string | null;
+  name: string;
+  span_type: string;
+  status: string;
+  duration_ms?: number | null;
+  tokens: number;
+  cost: number;
+  children?: TraceSpan[];
+};
+
+export type Trace = {
+  id: string;
+  root_type: string;
+  root_id: string;
+  name: string;
+  status: string;
+  duration_ms?: number | null;
+  total_tokens: number;
+  total_cost: number;
+  spans: TraceSpan[];
+};
+
+export type AuditLog = {
+  id: string;
+  actor_type: string;
+  actor_id?: string | null;
+  action: string;
+  resource_type?: string | null;
+  resource_id?: string | null;
+  before_data?: Record<string, unknown> | null;
+  after_data?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown>;
+  created_at?: string | null;
+};

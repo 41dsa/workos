@@ -20,6 +20,7 @@ from infrastructure.db.models.knowledge import (
     KnowledgeSpaceModel,
     MemoryModel,
 )
+from infrastructure.db.models.observability import AuditLogModel, TraceModel, TraceSpanModel
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
 from infrastructure.db.models.policy import PolicyModel
 from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
@@ -68,4 +69,7 @@ __all__ = [
     "WorkflowRunModel",
     "EnterpriseEventModel",
     "EventSubscriptionModel",
+    "AuditLogModel",
+    "TraceModel",
+    "TraceSpanModel",
 ]
