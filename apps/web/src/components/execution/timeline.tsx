@@ -1,4 +1,12 @@
+"use client";
+
+import { useState } from "react";
+
 import { StatusBadge } from "@/components/common/status-badge";
+import {
+  summarizeExecutionOutput,
+  toolDisplayTitle,
+} from "@/lib/execution/summarize-output";
 
 export type TimelineEvent = {
   kind: string;
@@ -9,11 +17,13 @@ export type TimelineEvent = {
   type?: string;
   risk_level?: string;
   output?: unknown;
+  duration_ms?: number;
+  error?: unknown;
 };
 
 const STAGE_LABEL: Record<string, string> = {
   plan_step: "计划步骤",
-  tool_call: "工具调用",
+  tool_call: "工具",
   reasoning: "推理",
   retrieval: "知识检索",
   skill: "技能",
@@ -21,18 +31,88 @@ const STAGE_LABEL: Record<string, string> = {
   approval: "审批",
 };
 
-export function ExecutionTimeline({ events }: { events: TimelineEvent[] }) {
+type Props = {
+  events: TimelineEvent[];
+  /** business=业务摘要（默认）；debug=默认展开原始输出 */
+  mode?: "business" | "debug";
+};
+
+function EventBody({
+  event,
+  mode,
+}: {
+  event: TimelineEvent;
+  mode: "business" | "debug";
+}) {
+  const [openRaw, setOpenRaw] = useState(mode === "debug");
+  const summarized = summarizeExecutionOutput(event);
+  const hasOutput = event.output != null;
+  const hasError = event.error != null;
+
+  if (!hasOutput && !hasError) return null;
+
+  return (
+    <div className="mt-2 space-y-2">
+      {summarized ? (
+        <div className="rounded border border-line bg-surface/60 px-3 py-2 text-sm text-ink">
+          <div>{summarized.summary}</div>
+          {summarized.lines.length > 1 ? (
+            <ul className="mt-1 space-y-0.5 text-xs text-muted">
+              {summarized.lines.slice(1).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : hasOutput && mode === "business" ? (
+        <p className="text-xs text-muted">已完成，可展开查看技术明细。</p>
+      ) : null}
+
+      {hasError ? (
+        <p className="text-xs text-danger">
+          错误：{typeof event.error === "string" ? event.error : JSON.stringify(event.error)}
+        </p>
+      ) : null}
+
+      {hasOutput ? (
+        <div>
+          <button
+            type="button"
+            className="text-xs text-primary"
+            onClick={() => setOpenRaw((value) => !value)}
+          >
+            {openRaw ? "收起原始输出" : "查看原始输出（调试）"}
+          </button>
+          {openRaw ? (
+            <pre className="mt-2 max-h-64 overflow-auto rounded border border-line bg-white p-2 text-xs text-muted">
+              {JSON.stringify(event.output, null, 2)}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ExecutionTimeline({ events, mode = "business" }: Props) {
+  const hasPlanSteps = events.some((event) => event.kind === "plan_step");
+  // 业务视图以计划步骤为主叙事，避免与 tool_call 重复刷屏；调试视图保留全量。
+  const visibleEvents =
+    mode === "business" && hasPlanSteps
+      ? events.filter((event) => event.kind === "plan_step")
+      : events;
+
   return (
     <div className="space-y-3">
-      {events.map((event, index) => {
+      {visibleEvents.map((event, index) => {
         const stage =
           event.kind === "tool_call"
             ? "工具"
             : STAGE_LABEL[event.type || event.kind] || event.kind;
         const detail =
           event.kind === "tool_call"
-            ? event.tool_code || event.title || ""
-            : event.title || event.step_id || "";
+            ? toolDisplayTitle(event.tool_code, event.title)
+            : event.title || toolDisplayTitle(event.tool_code) || event.step_id || "";
         const label = detail ? `${stage} · ${detail}` : stage;
         return (
           <div
@@ -45,12 +125,11 @@ export function ExecutionTimeline({ events }: { events: TimelineEvent[] }) {
               {event.risk_level ? (
                 <span className="text-xs text-muted">风险 {event.risk_level}</span>
               ) : null}
+              {typeof event.duration_ms === "number" ? (
+                <span className="text-xs text-muted">{event.duration_ms} ms</span>
+              ) : null}
             </div>
-            {event.output ? (
-              <pre className="mt-2 overflow-auto text-xs text-muted">
-                {JSON.stringify(event.output, null, 2)}
-              </pre>
-            ) : null}
+            <EventBody event={event} mode={mode} />
           </div>
         );
       })}

@@ -34,6 +34,7 @@ export default function TaskDetailPage() {
   const [metrics, setMetrics] = useState<ObservabilityMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [timelineMode, setTimelineMode] = useState<"business" | "debug">("business");
   const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(taskId, Boolean(user));
 
   const load = useCallback(async () => {
@@ -149,28 +150,51 @@ export default function TaskDetailPage() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
             <div className="border border-line bg-panel p-4">
-              <h2 className="mb-3 font-medium">计划 / 执行时间线</h2>
-              <ExecutionTimeline events={timeline} />
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-medium">计划 / 执行时间线</h2>
+                <div className="flex gap-1 text-xs">
+                  <button
+                    type="button"
+                    className={`border px-2 py-1 ${timelineMode === "business" ? "border-ink bg-ink text-white" : "border-line"}`}
+                    onClick={() => setTimelineMode("business")}
+                  >
+                    业务视图
+                  </button>
+                  <button
+                    type="button"
+                    className={`border px-2 py-1 ${timelineMode === "debug" ? "border-ink bg-ink text-white" : "border-line"}`}
+                    onClick={() => setTimelineMode("debug")}
+                  >
+                    调试视图
+                  </button>
+                </div>
+              </div>
+              <ExecutionTimeline events={timeline} mode={timelineMode} />
             </div>
             <aside className="space-y-4">
               <div className="border border-line bg-panel p-4 text-sm">
-                <h3 className="font-medium">Context</h3>
-                <pre className="mt-2 overflow-auto text-xs text-muted">
-                  {JSON.stringify(task.input || {}, null, 2)}
-                </pre>
+                <h3 className="font-medium">任务上下文</h3>
+                <div className="mt-2 space-y-1 text-muted">
+                  {task.input?.query ? <div>请求：{String(task.input.query)}</div> : null}
+                  {task.input?.customer ? <div>客户：{String(task.input.customer)}</div> : null}
+                  {task.input?.product ? <div>产品：{String(task.input.product)}</div> : null}
+                  {task.input?.quantity != null ? <div>数量：{String(task.input.quantity)}</div> : null}
+                  {task.input?.supplier ? <div>供应商：{String(task.input.supplier)}</div> : null}
+                  {!task.input || !Object.keys(task.input).length ? <div>暂无输入上下文</div> : null}
+                </div>
               </div>
               <div className="border border-line bg-panel p-4 text-sm">
-                <h3 className="font-medium">Cost</h3>
+                <h3 className="font-medium">成本</h3>
                 <div className="mt-2 text-muted">
-                  Trace tokens {trace?.total_tokens ?? 0} · ${trace?.total_cost ?? 0}
+                  Token {trace?.total_tokens ?? 0} · 费用 ${trace?.total_cost ?? 0}
                 </div>
                 <div className="mt-1 text-xs text-muted">
                   平台均延迟 {metrics?.average_latency_ms ?? 0}ms
                 </div>
               </div>
               <div className="border border-line bg-panel p-4 text-sm">
-                <h3 className="font-medium">Permissions</h3>
-                <p className="mt-2 text-muted">task:write · approval:decide · business_object:read</p>
+                <h3 className="font-medium">权限</h3>
+                <p className="mt-2 text-muted">任务写 · 审批决策 · 业务对象读</p>
               </div>
             </aside>
           </div>
