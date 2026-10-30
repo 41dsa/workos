@@ -225,7 +225,7 @@ export default function CopilotPage() {
           <h2 className="font-medium">Context Panel</h2>
           {activeTask ? (
             <div className="text-xs text-muted">
-              任务 {activeTask.id.slice(0, 8)} · {activeTask.status}
+              任务 {activeTask.id.slice(0, 8)} · {formatStatusLabel(activeTask.status)}
             </div>
           ) : null}
           <div>

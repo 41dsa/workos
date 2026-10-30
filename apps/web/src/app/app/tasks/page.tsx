@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
-import { StatusBadge } from "@/components/common/status-badge";
+import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { Task } from "@/lib/api/types-domain";
@@ -72,7 +72,9 @@ export default function TasksPage() {
                   <StatusBadge status={task.status} />
                 </td>
                 <td className="px-4 py-3 text-muted">{task.risk_level ?? "—"}</td>
-                <td className="px-4 py-3 text-muted">{task.current_step ?? "—"}</td>
+                <td className="px-4 py-3 text-muted">
+                  {formatStatusLabel(task.current_step ?? "—")}
+                </td>
               </tr>
             ))}
           </tbody>

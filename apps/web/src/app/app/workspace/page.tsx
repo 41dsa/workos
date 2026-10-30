@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ApiHealthBadge } from "@/components/common/api-health-badge";
 import { LoginPanel } from "@/components/common/login-panel";
-import { StatusBadge } from "@/components/common/status-badge";
+import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { ObservabilityMetrics, Task } from "@/lib/api/types-domain";
@@ -108,7 +108,7 @@ export default function WorkspacePage() {
           items={running.slice(0, 6).map((task) => ({
             id: task.id,
             title: task.title,
-            meta: task.current_step ?? "running",
+            meta: formatStatusLabel(task.current_step ?? "running"),
             status: task.status,
             href: `/app/tasks/${task.id}`,
           }))}
