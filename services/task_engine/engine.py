@@ -83,7 +83,7 @@ class TaskEngine:
 
         model.status = TaskStatus.QUEUED
         model.started_at = model.started_at or datetime.now(UTC)
-        model.current_step = "queued"
+        model.current_step = "排队中"
         self._session.flush()
 
         attempt = self._repo.next_attempt(model.id)
@@ -96,7 +96,7 @@ class TaskEngine:
         )
 
         model.status = TaskStatus.RUNNING
-        model.current_step = plan.steps[0].id if plan.steps else None
+        model.current_step = plan.steps[0].title if plan.steps else None
         self._session.flush()
 
         return self._run_execution(task_id=model.id, execution_id=execution.id)
@@ -106,7 +106,7 @@ class TaskEngine:
         if model.status not in {TaskStatus.RUNNING, TaskStatus.WAITING_APPROVAL}:
             raise ValidationFailedError(f"任务状态 {model.status} 不可暂停")
         model.status = TaskStatus.PAUSED
-        model.current_step = "paused"
+        model.current_step = "已暂停"
         self._session.commit()
         return self.get_task(task_id)
 
@@ -149,7 +149,7 @@ class TaskEngine:
         model = self._require_task_model(task_id)
         model.status = TaskStatus.CANCELLED
         model.completed_at = datetime.now(UTC)
-        model.current_step = "approval_rejected"
+        model.current_step = "审批已拒绝"
         model.output = {"rejected": True, "comment": comment}
         execution = self._repo.get_latest_execution_model(task_id)
         if execution is not None:
@@ -165,7 +165,7 @@ class TaskEngine:
             raise ValidationFailedError(f"任务状态 {model.status} 不可取消")
         model.status = TaskStatus.CANCELLED
         model.completed_at = datetime.now(UTC)
-        model.current_step = "cancelled"
+        model.current_step = "已取消"
         execution = self._repo.get_latest_execution_model(task_id)
         if execution is not None and execution.status not in TERMINAL_STATUSES:
             execution.status = TaskStatus.CANCELLED
@@ -180,7 +180,7 @@ class TaskEngine:
         model.status = TaskStatus.RETRYING
         model.completed_at = None
         model.output = None
-        model.current_step = "retrying"
+        model.current_step = "重试中"
         self._session.flush()
         return self.start_task(task_id)
 
@@ -242,7 +242,7 @@ class TaskEngine:
                     break
 
                 step["status"] = "running"
-                model.current_step = step.get("id")
+                model.current_step = step.get("title") or step.get("id")
                 execution.plan = plan
                 self._session.flush()
 
@@ -256,7 +256,7 @@ class TaskEngine:
                     step["status"] = "waiting"
                     model.status = TaskStatus.WAITING_APPROVAL
                     model.risk_level = risk.risk_level.value
-                    model.current_step = step.get("id")
+                    model.current_step = step.get("title") or step.get("id")
                     execution.status = TaskStatus.WAITING_APPROVAL
                     execution.plan = plan
                     execution.context = context
@@ -308,7 +308,7 @@ class TaskEngine:
 
             model.status = TaskStatus.COMPLETED
             model.completed_at = datetime.now(UTC)
-            model.current_step = "completed"
+            model.current_step = "已完成"
             model.output = {
                 "summary": "Task completed",
                 "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
@@ -325,7 +325,7 @@ class TaskEngine:
         except Exception as exc:  # noqa: BLE001 - convert to task failure state
             model.status = TaskStatus.FAILED
             model.completed_at = datetime.now(UTC)
-            model.current_step = "failed"
+            model.current_step = "已失败"
             execution.status = TaskStatus.FAILED
             execution.error = {"message": str(exc), "type": type(exc).__name__}
             execution.completed_at = datetime.now(UTC)

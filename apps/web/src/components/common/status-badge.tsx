@@ -44,6 +44,10 @@ const STATUS_LABELS: Record<string, string> = {
   published: "已发布",
   draft: "草稿",
   paused: "已暂停",
+  queued: "排队中",
+  cancelled: "已取消",
+  retrying: "重试中",
+  approval_rejected: "审批已拒绝",
   connected: "已连接",
   disconnected: "未连接",
   active: "启用",
@@ -54,6 +58,14 @@ const STATUS_LABELS: Record<string, string> = {
   R3: "R3 业务修改",
   R4: "R4 对外发送",
   R5: "R5 高风险",
+  // 兼容旧询盘任务里存的 step_id（新任务会直接写中文标题）
+  step_1: "查询客户",
+  step_2: "查询产品",
+  step_3: "查询库存",
+  step_4: "查询价格",
+  step_5: "生成报价",
+  step_6: "创建CRM商机",
+  step_7: "发送客户",
 };
 
 export function formatStatusLabel(status: string): string {
