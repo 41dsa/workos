@@ -89,7 +89,10 @@ Status: Done
 
 ## Stage 12 — Mock ERP/CRM/OA、端到端业务演示
 
-Status: Pending
+Status: Done
+
+- 扩展 Mock ERP/CRM/OA `execute()`；Tool Mesh 统一路由；询盘/供应链/知识 DemoService + `/demos` API；SCM 计划接入 ERP.getOrders/OA.notify；前端 `/app/demos`；Workflow notify 走 OA。
+- 验收：`test_enterprise_adapters` + `test_demo_api` 通过；三条 Demo 可一键跑通；询盘 auto_approve → COMPLETED。
 
 ## Stage 13 — 自动化测试、部署和文档
 

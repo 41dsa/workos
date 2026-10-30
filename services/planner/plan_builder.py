@@ -8,7 +8,7 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
     input_data = input_data or {}
     plan_id = f"plan_{uuid4().hex[:12]}"
 
-    if agent_code == "sales-agent" or _looks_like_inquiry(input_data):
+    if agent_code == "sales-agent" or (agent_code is None and _looks_like_inquiry(input_data)):
         steps = [
             PlanStep(id="step_1", title="查询客户", type="tool", tool_code="CRM.getCustomer", risk_level="R1"),
             PlanStep(
@@ -61,7 +61,13 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
         ]
     elif agent_code == "scm-agent":
         steps = [
-            PlanStep(id="step_1", title="查询供应商相关订单", type="reasoning", risk_level="R1"),
+            PlanStep(
+                id="step_1",
+                title="查询供应商相关订单",
+                type="tool",
+                tool_code="ERP.getOrders",
+                risk_level="R1",
+            ),
             PlanStep(
                 id="step_2",
                 title="查询库存",
@@ -76,6 +82,14 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 type="skill",
                 dependencies=["step_2"],
                 risk_level="R3",
+            ),
+            PlanStep(
+                id="step_4",
+                title="通知采购",
+                type="tool",
+                dependencies=["step_3"],
+                tool_code="OA.notify",
+                risk_level="R2",
             ),
         ]
     elif agent_code == "knowledge-agent":

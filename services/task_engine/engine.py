@@ -370,11 +370,7 @@ class TaskEngine:
             return output
 
         if step_type == "skill":
-            return {
-                "skill": step.get("title"),
-                "status": "completed",
-                "recommendation": "可报价" if "报价" in str(step.get("title")) else "已完成",
-            }
+            return self._execute_skill_step(step=step, context=context, agent_code=agent_code)
 
         if step_type == "retrieval":
             from services.knowledge_service.service import KnowledgeService
@@ -434,6 +430,117 @@ class TaskEngine:
             }
 
         return {"reasoning": step.get("title"), "status": "completed"}
+
+    def _execute_skill_step(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        agent_code: str | None,
+    ) -> dict:
+        title = str(step.get("title") or "")
+        task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+
+        if agent_code == "knowledge-agent" or "回答" in title or "出处" in title:
+            hits: list[dict] = []
+            for value in context.values():
+                if isinstance(value, dict) and isinstance(value.get("hits"), list):
+                    hits.extend(value["hits"])
+            sources = [
+                {
+                    "document_name": hit.get("document_name"),
+                    "space_name": hit.get("space_name"),
+                    "score": hit.get("score"),
+                    "excerpt": str(hit.get("content") or "")[:180],
+                }
+                for hit in hits[:5]
+            ]
+            top = sources[0] if sources else None
+            answer = (
+                f"根据企业知识库，{task_input.get('query') or task_input.get('question') or '该问题'}："
+                f"{top['excerpt']}"
+                if top
+                else "未检索到足够知识，建议补充售后政策文档。"
+            )
+            return {
+                "skill": title,
+                "status": "completed",
+                "answer": answer,
+                "sources": sources,
+                "recommendation": "已生成带来源的回答",
+            }
+
+        if agent_code == "scm-agent" or "风险" in title:
+            orders_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "ERP.getOrders"
+                ),
+                {},
+            )
+            inventory_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "ERP.getInventory"
+                ),
+                {},
+            )
+            order_count = int(orders_out.get("count") or len(orders_out.get("orders") or []))
+            available = inventory_out.get("available_qty")
+            delay_days = task_input.get("delay_days") or 7
+            risk = "high" if order_count > 0 and delay_days >= 7 else "medium"
+            return {
+                "skill": title,
+                "status": "completed",
+                "risk": risk,
+                "impacted_order_count": order_count,
+                "available_qty": available,
+                "recommendation": (
+                    f"供应商延期 {delay_days} 天，影响 {order_count} 笔订单；"
+                    f"建议采购启动备选供应商并锁定库存 {available}."
+                ),
+            }
+
+        if "报价" in title:
+            price = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "ERP.getPrice"
+                ),
+                {},
+            )
+            inventory = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "ERP.getInventory"
+                ),
+                {},
+            )
+            quantity = int(task_input.get("quantity") or 500)
+            unit_price = int(price.get("unit_price") or 12800)
+            available = int(inventory.get("available_qty") or 0)
+            return {
+                "skill": title,
+                "status": "completed",
+                "recommendation": "可报价" if available >= quantity else "库存不足，建议分批发货",
+                "quote": {
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "amount": quantity * unit_price,
+                    "currency": price.get("currency") or "CNY",
+                    "available_qty": available,
+                },
+            }
+
+        return {
+            "skill": title,
+            "status": "completed",
+            "recommendation": "已完成",
+        }
 
     def _require_task_model(self, task_id: UUID):
         model = self._repo.get_task_model(task_id)

@@ -171,13 +171,27 @@ class WorkflowEngine:
             }
 
         if step_type == "notify":
+            from adapters.enterprise.tool_mesh import execute_enterprise_tool
+
+            event_payload = context.get("event_payload") if isinstance(context.get("event_payload"), dict) else {}
+            oa_result = execute_enterprise_tool(
+                "OA.notify",
+                {
+                    "channel": step.get("channel") or "inbox",
+                    "message": step.get("message"),
+                    **event_payload,
+                },
+                context={"input": event_payload},
+            )
             return {
                 "type": step_type,
                 "title": title,
                 "status": "completed",
-                "channel": step.get("channel") or "inbox",
-                "message": step.get("message")
-                or f"已通知：{context.get('event_payload', {}).get('supplier') or '相关方'}",
+                "channel": oa_result.get("channel") or step.get("channel") or "inbox",
+                "message": oa_result.get("message")
+                or step.get("message")
+                or f"已通知：{event_payload.get('supplier') or '相关方'}",
+                "oa": oa_result,
             }
 
         return {"type": step_type, "title": title, "status": "completed"}

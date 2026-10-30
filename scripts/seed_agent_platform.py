@@ -39,6 +39,8 @@ TOOL_IDS = {
     "ERP.getPrice": uuid.UUID("66666666-6666-6666-6666-666666666604"),
     "CRM.createOpportunity": uuid.UUID("66666666-6666-6666-6666-666666666605"),
     "CRM.sendMessage": uuid.UUID("66666666-6666-6666-6666-666666666606"),
+    "ERP.getOrders": uuid.UUID("66666666-6666-6666-6666-666666666607"),
+    "OA.notify": uuid.UUID("66666666-6666-6666-6666-666666666608"),
 }
 
 SKILL_INQUIRE_QUOTE_ID = uuid.UUID("77777777-7777-7777-7777-777777777701")
@@ -86,7 +88,7 @@ AGENT_DEFS = [
         "department_id": DEPT_OPS_ID,
         "risk_level": "R3",
         "skill_ids": [SKILL_SUPPLIER_RISK_ID],
-        "tool_codes": ["ERP.getInventory", "ERP.getProduct"],
+        "tool_codes": ["ERP.getOrders", "ERP.getInventory", "ERP.getProduct", "OA.notify"],
         "knowledge_ids": [],
     },
     {
@@ -162,6 +164,24 @@ AGENT_DEFS = [
         "knowledge_ids": [],
     },
 ]
+
+
+def _ensure_agent_tool(session, *, agent_id: uuid.UUID, tool_id: uuid.UUID) -> None:
+    existing = session.scalar(
+        select(AgentToolModel).where(
+            AgentToolModel.agent_id == agent_id,
+            AgentToolModel.tool_id == tool_id,
+        )
+    )
+    if existing is not None:
+        return
+    session.add(
+        AgentToolModel(
+            id=uuid.uuid4(),
+            agent_id=agent_id,
+            tool_id=tool_id,
+        )
+    )
 
 
 def _ensure_tool(session, *, tool_id: uuid.UUID, name: str, code: str, risk_level: str) -> None:
@@ -294,6 +314,8 @@ def seed() -> None:
             (TOOL_IDS["ERP.getPrice"], "ERP Get Price", "ERP.getPrice", "R2"),
             (TOOL_IDS["CRM.createOpportunity"], "CRM Create Opportunity", "CRM.createOpportunity", "R3"),
             (TOOL_IDS["CRM.sendMessage"], "CRM Send Message", "CRM.sendMessage", "R4"),
+            (TOOL_IDS["ERP.getOrders"], "ERP Get Orders", "ERP.getOrders", "R1"),
+            (TOOL_IDS["OA.notify"], "OA Notify", "OA.notify", "R2"),
         ]:
             _ensure_tool(session, tool_id=tool_id, name=name, code=code, risk_level=risk)
 
@@ -402,7 +424,9 @@ def seed() -> None:
                     status="published",
                 )
             )
-            for index, code in enumerate(["ERP.getInventory", "ERP.getProduct"]):
+            for index, code in enumerate(
+                ["ERP.getOrders", "ERP.getInventory", "ERP.getProduct", "OA.notify"]
+            ):
                 session.add(
                     SkillToolModel(
                         id=uuid.uuid4(),
@@ -416,6 +440,12 @@ def seed() -> None:
 
         for agent_def in AGENT_DEFS:
             if session.get(AgentModel, agent_def["id"]) is not None:
+                for tool_code in agent_def["tool_codes"]:
+                    _ensure_agent_tool(
+                        session,
+                        agent_id=agent_def["id"],
+                        tool_id=TOOL_IDS[tool_code],
+                    )
                 continue
             session.add(
                 AgentModel(

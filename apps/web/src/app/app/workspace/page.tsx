@@ -73,6 +73,9 @@ export default function WorkspacePage() {
           <Link href="/app/copilot" className="border border-ink bg-ink px-4 py-2 text-sm text-white">
             打开 AI Copilot
           </Link>
+          <Link href="/app/demos" className="border border-line px-4 py-2 text-sm">
+            业务演示
+          </Link>
           <Link href="/app/tasks" className="border border-line px-4 py-2 text-sm">
             我的任务
           </Link>
