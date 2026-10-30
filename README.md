@@ -6,10 +6,16 @@
 
 ## 文档
 
-- [产品设计文档](docs/Enterprise_AI_WorkOS_产品设计文档.md)
-- [Cursor 开发总规范](docs/Enterprise_AI_WorkOS_Cursor开发总规范.md)
-- [开发索引](docs/CURSOR_QUICK_INDEX.md)
-- [交互原型](docs/Enterprise_AI_WorkOS_交互原型.html)
+| 文档 | 说明 |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 分层与执行链 |
+| [API.md](API.md) | HTTP 契约 |
+| [DATABASE.md](DATABASE.md) | Schema / 迁移 / Seed |
+| [AGENT.md](AGENT.md) | Agent / Skill / Tool / Plan |
+| [SECURITY.md](SECURITY.md) | 鉴权、风险、审计 |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | 本地与 Compose 部署 |
+| [产品设计](docs/Enterprise_AI_WorkOS_产品设计文档.md) | 产品基线 |
+| [开发规范](docs/Enterprise_AI_WorkOS_Cursor开发总规范.md) | 工程规范（AGENTS.md 同源） |
 
 ## 技术栈
 
@@ -17,68 +23,67 @@
 |---|---|
 | Web | Next.js, TypeScript, Tailwind CSS, TanStack Query, Zustand |
 | API | FastAPI, Pydantic, SQLAlchemy 2, Alembic |
-| Data | PostgreSQL, Redis, MinIO |
-| Queue | Celery (via `TaskQueue` port) |
-| Runtime | Mock / Dify / Coze / n8n / LangGraph adapters |
+| Data | PostgreSQL + pgvector, Redis, MinIO |
+| Queue | Celery（经 `TaskQueue` 抽象） |
+| Runtime | Mock / Dify / Coze / n8n / LangGraph Adapters |
+| Enterprise | Mock ERP / CRM / OA Tool Mesh |
 
-## 本地启动
+## 快速开始
 
 ```bash
 cp .env.example .env
-docker compose up -d postgres redis minio
-uv run alembic upgrade head
-uv run python -m scripts.seed
-```
-
-> Postgres 映射本机 `5433`，Redis 映射本机 `6380`（避免与其他本地实例冲突）。
-
-### API（本地开发）
-
-```bash
+make up                 # postgres redis minio
 uv sync
-uv run uvicorn apps.api.app.main:app --reload --port 8002
+make migrate
+make seed
+make api                # :8002
+# 另开终端
+make web                # :3000
 ```
 
-> 注意：本机若已有其他服务占用 `8000`，WorkOS API 默认使用 **8002**。
+打开 `http://localhost:3000`，登录 `allen` / `WorkOS@2026`，进入 **业务演示** 跑三条 E2E Demo。
 
-- Health: `http://localhost:8002/api/v1/health`
-- Login: `POST /api/v1/auth/login`（种子用户 `allen` / `WorkOS@2026`）
-- Me: `GET /api/v1/auth/me`（Bearer Token）
-- Agents: `GET /api/v1/agents`（需登录；含 Sales/Finance 等 9 个种子 Agent）
-- Skills / Tools: `GET /api/v1/skills`、`GET /api/v1/tools`
-- Tasks: `POST /api/v1/tasks`（Sales 询盘会跑到 `WAITING_APPROVAL`）
-- Approvals: `GET /api/v1/approvals`，`POST /api/v1/approvals/{id}/approve` 后任务继续完成
-
-
-### Web
+全栈：
 
 ```bash
-cd apps/web
-npm install
-npm run dev
+SEED_ON_START=1 docker compose up -d --build
 ```
 
-Open: `http://localhost:3000`
+## 端口
 
-### 全栈 Compose
-
-```bash
-docker compose up -d
-```
+| 服务 | 本机端口 |
+| --- | --- |
+| Web | 3000 |
+| API | 8002 |
+| Postgres | 5433 |
+| Redis | 6380 |
+| MinIO | 9000 / 9001 |
 
 ## 工程结构
 
 ```text
 apps/web          Next.js 前端
 apps/api          FastAPI 入口
-domain/           领域模型与端口
-services/         应用服务（Router/Planner/Engines）
-adapters/         Runtime / ERP / CRM / Queue / Observability
+domain/           领域模型
+services/         应用服务（Task / Policy / Demo / …）
+adapters/         Runtime / ERP / CRM / OA
 infrastructure/   DB / Redis / Security / Config
 packages/         schemas / sdk / ui
-docs/             产品与工程文档
+infra/docker      Dockerfile 与 entrypoint
+docs/             产品与索引文档
+任务开发/         阶段交付记录
 ```
+
+## 测试
+
+```bash
+make test-unit
+make test              # 需本机 Postgres（5433）已 seed
+make smoke             # 需 API 已启动
+```
+
+CI：`.github/workflows/ci.yml`（unit + web build）。
 
 ## 实施阶段
 
-见 `.cursor/rules/implementation-plan.mdc`（13 阶段）。当前：Stage 1 基础工程。
+见 `.cursor/rules/implementation-plan.mdc`。Stage 1–13 均已完成。

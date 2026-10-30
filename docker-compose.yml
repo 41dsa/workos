@@ -53,6 +53,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       OBJECT_STORAGE_ENDPOINT: http://minio:9000
       CORS_ORIGINS: http://localhost:3000
+      SEED_ON_START: ${SEED_ON_START:-0}
     # Host 8002 avoids conflict with other local apps on 8000.
     ports:
       - "8002:8000"
@@ -69,12 +70,14 @@ services:
       - ./infrastructure:/app/infrastructure
       - ./scripts:/app/scripts
       - ./alembic:/app/alembic
+      - ./infra/docker/api-entrypoint.sh:/api-entrypoint.sh
 
   worker:
     build:
       context: .
       dockerfile: infra/docker/Dockerfile.api
-    command: celery -A apps.api.app.workers.celery_app.celery_app worker --loglevel=INFO
+    entrypoint: ["celery"]
+    command: ["-A", "apps.api.app.workers.celery_app.celery_app", "worker", "--loglevel=INFO"]
     env_file:
       - .env.example
     environment:

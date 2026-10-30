@@ -96,4 +96,7 @@ Status: Done
 
 ## Stage 13 — 自动化测试、部署和文档
 
-Status: Pending
+Status: Done
+
+- 补齐 ARCHITECTURE/API/DATABASE/AGENT/SECURITY/DEPLOYMENT；README 更新；Makefile；api-entrypoint 迁移+可选 seed；GitHub CI（unit + web build）；`scripts/smoke_demos.py`。
+- 验收：文档齐全；`pytest tests/unit` 通过；`make smoke` 可对运行中 API 验证三条 Demo。
