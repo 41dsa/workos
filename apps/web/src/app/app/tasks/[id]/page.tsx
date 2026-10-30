@@ -149,7 +149,7 @@ export default function TaskDetailPage() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
             <div className="border border-line bg-panel p-4">
-              <h2 className="mb-3 font-medium">Plan / Execution Timeline</h2>
+              <h2 className="mb-3 font-medium">计划 / 执行时间线</h2>
               <ExecutionTimeline events={timeline} />
             </div>
             <aside className="space-y-4">

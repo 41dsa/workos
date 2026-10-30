@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Task } from "@/lib/api/types-domain";
+import { formatAgentName } from "@/lib/i18n/labels";
 
 export default function AgentsPage() {
   const { user, loading, refresh } = useAuthSession();
@@ -68,7 +69,7 @@ export default function AgentsPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="font-semibold text-ink">{agent.name}</div>
+                  <div className="font-semibold text-ink">{formatAgentName(agent)}</div>
                   <div className="mt-1 text-xs text-muted">
                     {agent.code} · {agent.role || "数字员工"}
                   </div>

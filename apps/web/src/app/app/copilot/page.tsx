@@ -10,6 +10,7 @@ import { useAuthSession } from "@/hooks/use-auth-session";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Task } from "@/lib/api/types-domain";
+import { formatAgentName } from "@/lib/i18n/labels";
 
 type ContextBuild = {
   knowledge: Array<{ space_name: string; hits: Array<{ content: string; score: number }> }>;
@@ -137,7 +138,7 @@ export default function CopilotPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">AI Copilot</h1>
         <p className="mt-1 text-sm text-muted">
-          Conversation + Execution Timeline + Context；SSE {connected ? "已连接" : "轮询中"}。
+          会话 + 执行时间线 + 上下文；实时推送 {connected ? "已连接" : "轮询中"}。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -193,7 +194,7 @@ export default function CopilotPage() {
             >
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.name}
+                  {formatAgentName(agent)}
                 </option>
               ))}
             </select>
@@ -214,7 +215,7 @@ export default function CopilotPage() {
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-medium">Execution Timeline</h2>
+              <h2 className="font-medium">执行时间线</h2>
               {status ? <StatusBadge status={status} /> : null}
             </div>
             <ExecutionTimeline events={timeline} />
@@ -222,14 +223,14 @@ export default function CopilotPage() {
         </section>
 
         <aside className="space-y-4 border border-line bg-panel p-4">
-          <h2 className="font-medium">Context Panel</h2>
+          <h2 className="font-medium">上下文面板</h2>
           {activeTask ? (
             <div className="text-xs text-muted">
               任务 {activeTask.id.slice(0, 8)} · {formatStatusLabel(activeTask.status)}
             </div>
           ) : null}
           <div>
-            <div className="text-xs text-muted">Knowledge</div>
+            <div className="text-xs text-muted">知识命中</div>
             <div className="mt-2 space-y-2 text-sm">
               {(context?.knowledge || []).flatMap((space) =>
                 space.hits.slice(0, 2).map((hit, index) => (
@@ -245,7 +246,7 @@ export default function CopilotPage() {
             </div>
           </div>
           <div>
-            <div className="text-xs text-muted">Business Objects</div>
+            <div className="text-xs text-muted">业务对象</div>
             <div className="mt-2 space-y-2 text-sm">
               {(context?.business_objects || []).map((item) => (
                 <div key={`${item.object_type}-${item.source_id}`} className="border border-line p-2">

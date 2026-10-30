@@ -9,16 +9,17 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Task, Trace } from "@/lib/api/types-domain";
+import { formatAgentName } from "@/lib/i18n/labels";
 
 const TABS = [
-  "Overview",
-  "Performance",
-  "Skills",
-  "Tools",
-  "Knowledge",
-  "Tasks",
+  "概览",
+  "表现",
+  "技能",
+  "工具",
+  "知识",
+  "任务",
   "Trace",
-  "Version",
+  "版本",
 ] as const;
 
 export default function AgentDetailPage() {
@@ -27,7 +28,7 @@ export default function AgentDetailPage() {
   const [agent, setAgent] = useState<Agent | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [traces, setTraces] = useState<Trace[]>([]);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("概览");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export default function AgentDetailPage() {
               <Link href="/app/agents" className="text-sm text-primary">
                 ← AI 员工
               </Link>
-              <h1 className="mt-2 text-2xl font-semibold text-ink">{agent.name}</h1>
+              <h1 className="mt-2 text-2xl font-semibold text-ink">{formatAgentName(agent)}</h1>
               <p className="mt-1 text-sm text-muted">{agent.goal}</p>
             </div>
             <StatusBadge status={agent.status} />
@@ -96,37 +97,37 @@ export default function AgentDetailPage() {
           </div>
 
           <div className="border border-line bg-panel p-4 text-sm">
-            {tab === "Overview" ? (
+            {tab === "概览" ? (
               <div className="grid gap-3 md:grid-cols-2">
                 <div>角色：{agent.role || "—"}</div>
                 <div>风险：{agent.risk_level}</div>
-                <div>Runtime：{agent.runtime_id || "未绑定"}</div>
+                <div>运行时：{agent.runtime_id || "未绑定"}</div>
                 <div>版本：v{agent.current_version ?? 1}</div>
-                <div>Skills：{agent.skill_ids.length}</div>
-                <div>Tools：{agent.tool_ids.length}</div>
-                <div>Knowledge：{agent.knowledge_space_ids?.length ?? 0}</div>
+                <div>技能数：{agent.skill_ids.length}</div>
+                <div>工具数：{agent.tool_ids.length}</div>
+                <div>知识空间：{agent.knowledge_space_ids?.length ?? 0}</div>
                 <div>描述：{agent.description || "无"}</div>
               </div>
             ) : null}
-            {tab === "Performance" ? (
+            {tab === "表现" ? (
               <div className="grid gap-3 md:grid-cols-3">
                 <div>任务数 {tasks.length}</div>
                 <div>完成 {success}</div>
                 <div>成功率 {rate}%</div>
               </div>
             ) : null}
-            {tab === "Skills" ? (
+            {tab === "技能" ? (
               <pre className="overflow-auto text-xs">{JSON.stringify(agent.skill_ids, null, 2)}</pre>
             ) : null}
-            {tab === "Tools" ? (
+            {tab === "工具" ? (
               <pre className="overflow-auto text-xs">{JSON.stringify(agent.tool_ids, null, 2)}</pre>
             ) : null}
-            {tab === "Knowledge" ? (
+            {tab === "知识" ? (
               <pre className="overflow-auto text-xs">
                 {JSON.stringify(agent.knowledge_space_ids || [], null, 2)}
               </pre>
             ) : null}
-            {tab === "Tasks" ? (
+            {tab === "任务" ? (
               <div className="space-y-2">
                 {tasks.map((task) => (
                   <Link key={task.id} href={`/app/tasks/${task.id}`} className="block border border-line p-3">
@@ -152,7 +153,7 @@ export default function AgentDetailPage() {
                 {!traces.length ? <p className="text-muted">暂无 Trace</p> : null}
               </div>
             ) : null}
-            {tab === "Version" ? (
+            {tab === "版本" ? (
               <pre className="overflow-auto text-xs">{JSON.stringify(agent.versions || [], null, 2)}</pre>
             ) : null}
           </div>

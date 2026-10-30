@@ -50,7 +50,7 @@ SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
 AGENT_DEFS = [
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888801"),
-        "name": "Sales Agent",
+        "name": "销售 Agent",
         "code": "sales-agent",
         "goal": "处理客户询盘、报价与 CRM 跟进",
         "role": "销售数字员工",
@@ -69,7 +69,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888802"),
-        "name": "Customer Service Agent",
+        "name": "客服 Agent",
         "code": "customer-service-agent",
         "goal": "处理客诉、售后问答与工单",
         "role": "客服数字员工",
@@ -81,7 +81,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888803"),
-        "name": "SCM Agent",
+        "name": "供应链 Agent",
         "code": "scm-agent",
         "goal": "识别供应链风险并生成采购建议",
         "role": "供应链数字员工",
@@ -93,7 +93,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888804"),
-        "name": "HR Agent",
+        "name": "人事 Agent",
         "code": "hr-agent",
         "goal": "支持招聘筛选与候选人沟通",
         "role": "HR 数字员工",
@@ -105,7 +105,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888805"),
-        "name": "GTM Agent",
+        "name": "市场增长 Agent",
         "code": "gtm-agent",
         "goal": "支持市场分析与 Campaign 策划",
         "role": "GTM 数字员工",
@@ -117,7 +117,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888806"),
-        "name": "IPD Agent",
+        "name": "产品研发 Agent",
         "code": "ipd-agent",
         "goal": "跟踪项目风险与里程碑",
         "role": "IPD 数字员工",
@@ -129,7 +129,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888807"),
-        "name": "Knowledge Agent",
+        "name": "知识 Agent",
         "code": "knowledge-agent",
         "goal": "企业知识问答并给出引用来源",
         "role": "知识数字员工",
@@ -141,7 +141,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888808"),
-        "name": "Operations Agent",
+        "name": "运营 Agent",
         "code": "operations-agent",
         "goal": "协调日常运营任务与异常处理",
         "role": "运营数字员工",
@@ -153,7 +153,7 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888809"),
-        "name": "Finance Agent",
+        "name": "财务 Agent",
         "code": "finance-agent",
         "goal": "支持财务核对与高风险审批辅助",
         "role": "财务数字员工",
@@ -439,7 +439,12 @@ def seed() -> None:
         session.flush()
 
         for agent_def in AGENT_DEFS:
-            if session.get(AgentModel, agent_def["id"]) is not None:
+            existing_agent = session.get(AgentModel, agent_def["id"])
+            if existing_agent is not None:
+                existing_agent.name = agent_def["name"]
+                existing_agent.description = agent_def["goal"]
+                existing_agent.goal = agent_def["goal"]
+                existing_agent.role = agent_def["role"]
                 for tool_code in agent_def["tool_codes"]:
                     _ensure_agent_tool(
                         session,

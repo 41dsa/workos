@@ -12,23 +12,28 @@ export type TimelineEvent = {
 };
 
 const STAGE_LABEL: Record<string, string> = {
-  plan_step: "Plan",
-  tool_call: "Tool",
-  reasoning: "LLM",
-  retrieval: "Knowledge Retrieval",
-  skill: "Skill",
-  tool: "Tool",
-  approval: "Approval",
+  plan_step: "计划步骤",
+  tool_call: "工具调用",
+  reasoning: "推理",
+  retrieval: "知识检索",
+  skill: "技能",
+  tool: "工具",
+  approval: "审批",
 };
 
 export function ExecutionTimeline({ events }: { events: TimelineEvent[] }) {
   return (
     <div className="space-y-3">
       {events.map((event, index) => {
-        const label =
+        const stage =
           event.kind === "tool_call"
-            ? `Tool · ${event.tool_code}`
-            : `${STAGE_LABEL[event.type || event.kind] || event.kind} · ${event.title || event.step_id || ""}`;
+            ? "工具"
+            : STAGE_LABEL[event.type || event.kind] || event.kind;
+        const detail =
+          event.kind === "tool_call"
+            ? event.tool_code || event.title || ""
+            : event.title || event.step_id || "";
+        const label = detail ? `${stage} · ${detail}` : stage;
         return (
           <div
             key={`${event.kind}-${event.step_id ?? event.tool_code ?? index}`}
