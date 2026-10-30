@@ -1,28 +1,29 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
-import type { Agent } from "@/lib/api/types-domain";
+import type { Agent, Task } from "@/lib/api/types-domain";
 
 export default function AgentsPage() {
   const { user, loading, refresh } = useAuthSession();
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    apiClient
-      .get<Agent[]>("/agents")
-      .then((data) => {
-        if (!cancelled) {
-          setAgents(data);
-          setError(null);
-        }
+    Promise.all([apiClient.get<Agent[]>("/agents"), apiClient.get<Task[]>("/tasks")])
+      .then(([agentData, taskData]) => {
+        if (cancelled) return;
+        setAgents(agentData);
+        setTasks(taskData);
+        setError(null);
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -44,29 +45,47 @@ export default function AgentsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
-        <p className="mt-1 text-sm text-muted">已接入 Stage 3 Agent / Skill / Tool 数据。</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
+          <p className="mt-1 text-sm text-muted">Agent 卡片展示状态、风险、Skills/Tools 与任务量。</p>
+        </div>
+        <Link href="/app/studio/skills" className="border border-ink bg-ink px-4 py-2 text-sm text-white">
+          打开 Agent Studio
+        </Link>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {agents.map((agent) => (
-          <div key={agent.id} className="border border-line bg-panel p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="font-semibold text-ink">{agent.name}</div>
-                <div className="mt-1 text-xs text-muted">{agent.code}</div>
+        {agents.map((agent) => {
+          const related = tasks.filter((task) => task.agent_id === agent.id);
+          const success = related.filter((task) => task.status === "COMPLETED").length;
+          const rate = related.length ? Math.round((success / related.length) * 100) : 0;
+          return (
+            <Link
+              key={agent.id}
+              href={`/app/agents/${agent.id}`}
+              className="border border-line bg-panel p-4 hover:border-ink"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-ink">{agent.name}</div>
+                  <div className="mt-1 text-xs text-muted">
+                    {agent.code} · {agent.role || "数字员工"}
+                  </div>
+                </div>
+                <StatusBadge status={agent.status} />
               </div>
-              <StatusBadge status={agent.status} />
-            </div>
-            <p className="mt-3 text-sm text-muted">{agent.goal}</p>
-            <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
-              <span>风险 {agent.risk_level}</span>
-              <span>Skills {agent.skill_ids.length}</span>
-              <span>Tools {agent.tool_ids.length}</span>
-            </div>
-          </div>
-        ))}
+              <p className="mt-3 line-clamp-3 text-sm text-muted">{agent.goal}</p>
+              <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
+                <span>风险 {agent.risk_level}</span>
+                <span>Skills {agent.skill_ids.length}</span>
+                <span>Tools {agent.tool_ids.length}</span>
+                <span>Tasks {related.length}</span>
+                <span>成功率 {rate}%</span>
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

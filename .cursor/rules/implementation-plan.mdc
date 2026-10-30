@@ -82,7 +82,10 @@ Status: Done
 
 ## Stage 11 — 前端完整页面和交互
 
-Status: Pending
+Status: Done
+
+- 补齐 Workspace/Copilot/Agents 详情/Agent Studio/Task 控制台/Approval 详情/Settings；Topbar 搜索；任务 SSE `/tasks/{id}/events`；ExecutionTimeline 组件；`apps/web` build 通过。
+- 验收：前端 build 通过；`test_task_sse` 通过；询盘 Task API 回归通过。
 
 ## Stage 12 — Mock ERP/CRM/OA、端到端业务演示
 

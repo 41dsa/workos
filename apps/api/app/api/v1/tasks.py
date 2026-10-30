@@ -1,10 +1,13 @@
+import asyncio
+import json
 from uuid import UUID
 
 from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
 
 from apps.api.app.api.v1.schemas.task import TaskCreateRequest, TaskExecutionOut, TaskOut
 from apps.api.app.common.response import success_response
-from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
+from apps.api.app.deps.auth import CurrentUser, CurrentUserSSE, DbSession, IdentitySvc
 from services.task_engine.engine import TaskEngine
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -172,4 +175,64 @@ def get_timeline(
     return success_response(
         engine.timeline(task_id),
         request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.get("/{task_id}/events")
+async def stream_task_events(
+    task_id: UUID,
+    request: Request,
+    current_user: CurrentUserSSE,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> StreamingResponse:
+    """SSE stream for task timeline updates (poll-backed for modular monolith)."""
+    identity_service.require_permission(current_user, "task", "read")
+    engine = TaskEngine(session)
+    engine.get_task(task_id)
+    request_id = getattr(request.state, "request_id", "")
+
+    async def event_generator():
+        last_fingerprint = ""
+        for _ in range(40):
+            if await request.is_disconnected():
+                break
+            task = engine.get_task(task_id)
+            timeline = engine.timeline(task_id)
+            fingerprint = json.dumps(
+                {"status": task.status, "step": task.current_step, "n": len(timeline)},
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            if fingerprint != last_fingerprint:
+                last_fingerprint = fingerprint
+                payload = {
+                    "event": "task.updated",
+                    "task_id": str(task_id),
+                    "request_id": request_id,
+                    "payload": {
+                        "status": task.status,
+                        "current_step": task.current_step,
+                        "timeline": timeline,
+                    },
+                }
+                yield f"event: task.updated\ndata: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
+                if task.status in {"COMPLETED", "FAILED", "CANCELLED"}:
+                    done = {
+                        "event": "task.completed" if task.status == "COMPLETED" else "task.failed",
+                        "task_id": str(task_id),
+                        "payload": {"status": task.status},
+                    }
+                    yield f"event: {done['event']}\ndata: {json.dumps(done, ensure_ascii=False)}\n\n"
+                    break
+            await asyncio.sleep(1.0)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

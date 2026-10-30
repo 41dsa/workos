@@ -6,17 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
+import { ExecutionTimeline, type TimelineEvent } from "@/components/execution/timeline";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useTaskEvents } from "@/hooks/use-task-events";
 import { apiClient } from "@/lib/api/client";
-import type { Task } from "@/lib/api/types-domain";
-
-type TimelineEvent = {
-  kind: string;
-  title?: string;
-  status?: string;
-  tool_code?: string;
-  step_id?: string;
-};
+import type { Agent, ObservabilityMetrics, Task, Trace } from "@/lib/api/types-domain";
 
 type Approval = {
   id: string;
@@ -24,6 +18,9 @@ type Approval = {
   status: string;
   action_type: string;
   reason: string;
+  risk_level: string;
+  proposed_action?: Record<string, unknown>;
+  impact?: Record<string, unknown> | null;
 };
 
 export default function TaskDetailPage() {
@@ -31,21 +28,35 @@ export default function TaskDetailPage() {
   const taskId = params.id;
   const { user, loading, refresh } = useAuthSession();
   const [task, setTask] = useState<Task | null>(null);
-  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [agent, setAgent] = useState<Agent | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
+  const [trace, setTrace] = useState<Trace | null>(null);
+  const [metrics, setMetrics] = useState<ObservabilityMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(taskId, Boolean(user));
 
   const load = useCallback(async () => {
-    const [taskData, timelineData, approvals] = await Promise.all([
+    const [taskData, timelineData, approvals, traces, metricsData] = await Promise.all([
       apiClient.get<Task>(`/tasks/${taskId}`),
       apiClient.get<TimelineEvent[]>(`/tasks/${taskId}/timeline`),
       apiClient.get<Approval[]>("/approvals?status=pending"),
+      apiClient.get<Trace[]>("/observability/traces?limit=50"),
+      apiClient.get<ObservabilityMetrics>("/observability/metrics"),
     ]);
     setTask(taskData);
     setTimeline(timelineData);
+    setStatus(taskData.status);
     setApproval(approvals.find((item) => item.task_id === taskId) ?? null);
-  }, [taskId]);
+    setMetrics(metricsData);
+    const matched = traces.find((item) => item.root_id === taskId) ?? null;
+    if (matched) {
+      setTrace(await apiClient.get<Trace>(`/observability/traces/${matched.id}`));
+    }
+    if (taskData.agent_id) {
+      setAgent(await apiClient.get<Agent>(`/agents/${taskData.agent_id}`));
+    }
+  }, [taskId, setTimeline, setStatus]);
 
   useEffect(() => {
     if (!user) return;
@@ -61,6 +72,19 @@ export default function TaskDetailPage() {
       cancelled = true;
     };
   }, [user, load]);
+
+  async function runAction(action: "pause" | "resume" | "retry" | "cancel") {
+    setBusy(true);
+    try {
+      await apiClient.post(`/tasks/${taskId}/${action}`);
+      await load();
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "操作失败");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function approve() {
     if (!approval) return;
@@ -79,6 +103,8 @@ export default function TaskDetailPage() {
   if (!user) return <LoginPanel onSuccess={() => void refresh()} />;
   if (!task && !error) return <p className="text-sm text-muted">加载任务…</p>;
 
+  const displayStatus = status || task?.status || "—";
+
   return (
     <div className="space-y-6">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -86,13 +112,22 @@ export default function TaskDetailPage() {
         <>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-semibold text-ink">{task.title}</h1>
+              <Link href="/app/tasks" className="text-sm text-primary">
+                ← 我的任务
+              </Link>
+              <h1 className="mt-2 text-2xl font-semibold text-ink">{task.title}</h1>
               <p className="mt-1 text-sm text-muted">{task.description ?? "无描述"}</p>
+              <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+                <span>Agent {agent?.name || task.agent_id || "—"}</span>
+                <span>风险 {task.risk_level || "—"}</span>
+                <span>创建人 {task.user_id?.slice(0, 8) || "—"}</span>
+                <span>SSE {connected ? "live" : "idle"}</span>
+              </div>
             </div>
-            <StatusBadge status={task.status} />
+            <StatusBadge status={displayStatus} />
           </div>
 
-          {task.status === "WAITING_APPROVAL" && approval ? (
+          {(task.status === "WAITING_APPROVAL" || displayStatus === "WAITING_APPROVAL") && approval ? (
             <div className="border border-line bg-panel p-4">
               <div className="font-medium">待审批：{approval.action_type}</div>
               <p className="mt-1 text-sm text-muted">{approval.reason}</p>
@@ -101,32 +136,61 @@ export default function TaskDetailPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void approve()}
-                  className="rounded bg-primary px-4 py-2 text-sm text-white disabled:opacity-60"
+                  className="bg-primary px-4 py-2 text-sm text-white disabled:opacity-60"
                 >
-                  {busy ? "提交中…" : "批准并继续执行"}
+                  批准并继续执行
                 </button>
-                <Link href="/app/approvals" className="rounded border border-line px-4 py-2 text-sm">
-                  打开审批中心
+                <Link href={`/app/approvals/${approval.id}`} className="border border-line px-4 py-2 text-sm">
+                  审批详情
                 </Link>
               </div>
             </div>
           ) : null}
 
-          <div className="border border-line bg-panel p-4">
-            <h2 className="mb-3 font-medium">执行 Timeline</h2>
-            <div className="space-y-3">
-              {timeline.map((event, index) => (
-                <div key={`${event.kind}-${event.step_id ?? index}`} className="border-l-2 border-line pl-3 text-sm">
-                  <div className="font-medium">
-                    {event.kind === "tool_call"
-                      ? `Tool · ${event.tool_code}`
-                      : event.title ?? event.step_id}
-                  </div>
-                  <div className="text-xs text-muted">{event.status ?? "—"}</div>
-                </div>
-              ))}
-              {!timeline.length ? <p className="text-sm text-muted">暂无执行事件</p> : null}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="border border-line bg-panel p-4">
+              <h2 className="mb-3 font-medium">Plan / Execution Timeline</h2>
+              <ExecutionTimeline events={timeline} />
             </div>
+            <aside className="space-y-4">
+              <div className="border border-line bg-panel p-4 text-sm">
+                <h3 className="font-medium">Context</h3>
+                <pre className="mt-2 overflow-auto text-xs text-muted">
+                  {JSON.stringify(task.input || {}, null, 2)}
+                </pre>
+              </div>
+              <div className="border border-line bg-panel p-4 text-sm">
+                <h3 className="font-medium">Cost</h3>
+                <div className="mt-2 text-muted">
+                  Trace tokens {trace?.total_tokens ?? 0} · ${trace?.total_cost ?? 0}
+                </div>
+                <div className="mt-1 text-xs text-muted">
+                  平台均延迟 {metrics?.average_latency_ms ?? 0}ms
+                </div>
+              </div>
+              <div className="border border-line bg-panel p-4 text-sm">
+                <h3 className="font-medium">Permissions</h3>
+                <p className="mt-2 text-muted">task:write · approval:decide · business_object:read</p>
+              </div>
+            </aside>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("pause")}>
+              Pause
+            </button>
+            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("resume")}>
+              Resume
+            </button>
+            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("retry")}>
+              Retry
+            </button>
+            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("cancel")}>
+              Cancel
+            </button>
+            <Link href="/app/copilot" className="border border-line px-3 py-2 text-sm">
+              Human Takeover / Copilot
+            </Link>
           </div>
         </>
       ) : null}

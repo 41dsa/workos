@@ -4,10 +4,16 @@ export type Agent = {
   code: string;
   description?: string | null;
   goal: string;
+  role?: string | null;
+  department_id?: string | null;
+  runtime_id?: string | null;
   status: string;
+  current_version?: number;
   risk_level: string;
   skill_ids: string[];
   tool_ids: string[];
+  knowledge_space_ids?: string[];
+  versions?: Array<{ id: string; version: number; status: string }>;
 };
 
 export type Task = {
@@ -15,10 +21,15 @@ export type Task = {
   title: string;
   description?: string | null;
   agent_id?: string | null;
+  user_id?: string;
   status: string;
   risk_level?: string | null;
   current_step?: string | null;
+  input?: Record<string, unknown> | null;
+  output?: Record<string, unknown> | null;
   created_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
 };
 
 export type Runtime = {

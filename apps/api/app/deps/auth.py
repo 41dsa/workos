@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from apps.api.app.application.identity_service import IdentityService
@@ -24,6 +24,16 @@ def get_bearer_token(authorization: Annotated[str | None, Header()] = None) -> s
     return token
 
 
+def get_sse_token(
+    authorization: Annotated[str | None, Header()] = None,
+    access_token: Annotated[str | None, Query()] = None,
+) -> str:
+    """SSE/EventSource cannot set Authorization; allow access_token query fallback."""
+    if access_token:
+        return access_token
+    return get_bearer_token(authorization)
+
+
 def get_current_user(
     token: Annotated[str, Depends(get_bearer_token)],
     identity_service: Annotated[IdentityService, Depends(get_identity_service)],
@@ -31,6 +41,14 @@ def get_current_user(
     return identity_service.get_current_user_from_token(token)
 
 
+def get_current_user_sse(
+    token: Annotated[str, Depends(get_sse_token)],
+    identity_service: Annotated[IdentityService, Depends(get_identity_service)],
+) -> User:
+    return identity_service.get_current_user_from_token(token)
+
+
 CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentUserSSE = Annotated[User, Depends(get_current_user_sse)]
 IdentitySvc = Annotated[IdentityService, Depends(get_identity_service)]
 DbSession = Annotated[Session, Depends(get_db_session)]

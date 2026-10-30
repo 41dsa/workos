@@ -73,7 +73,7 @@ export default function ApprovalsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">审批中心</h1>
-        <p className="mt-1 text-sm text-muted">Stage 5 Policy / Risk / Approval 已接入。</p>
+        <p className="mt-1 text-sm text-muted">展示动作、证据、影响与风险，支持批准 / 拒绝 / 接管。</p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="space-y-4">
@@ -81,7 +81,9 @@ export default function ApprovalsPage() {
           <div key={item.id} className="border border-line bg-panel p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="font-semibold text-ink">{item.action_type}</div>
+                <Link href={`/app/approvals/${item.id}`} className="font-semibold text-ink hover:underline">
+                  {item.action_type}
+                </Link>
                 <div className="mt-1 text-sm text-muted">{item.reason}</div>
               </div>
               <div className="flex items-center gap-2">
@@ -95,7 +97,7 @@ export default function ApprovalsPage() {
                 {item.task_id}
               </Link>
             </div>
-            <pre className="mt-3 overflow-auto rounded bg-surface p-3 text-xs text-muted">
+            <pre className="mt-3 overflow-auto bg-surface p-3 text-xs text-muted">
               {JSON.stringify(
                 { proposed_action: item.proposed_action, impact: item.impact },
                 null,
@@ -107,7 +109,7 @@ export default function ApprovalsPage() {
                 type="button"
                 disabled={busyId === item.id}
                 onClick={() => void decide(item.id, "approve")}
-                className="rounded bg-primary px-3 py-1.5 text-sm text-white disabled:opacity-60"
+                className="bg-primary px-3 py-1.5 text-sm text-white disabled:opacity-60"
               >
                 批准
               </button>
@@ -115,10 +117,13 @@ export default function ApprovalsPage() {
                 type="button"
                 disabled={busyId === item.id}
                 onClick={() => void decide(item.id, "reject")}
-                className="rounded border border-line px-3 py-1.5 text-sm disabled:opacity-60"
+                className="border border-line px-3 py-1.5 text-sm disabled:opacity-60"
               >
                 拒绝
               </button>
+              <Link href={`/app/approvals/${item.id}`} className="border border-line px-3 py-1.5 text-sm">
+                详情
+              </Link>
             </div>
           </div>
         ))}
