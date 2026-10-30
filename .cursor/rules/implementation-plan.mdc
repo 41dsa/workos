@@ -19,7 +19,10 @@ Status: Done
 
 ## Stage 2 — Identity, Organization, Permission
 
-Status: Pending
+Status: Done
+
+- 落地 organizations/departments/users/roles/permissions/user_roles/role_permissions；JWT 登录；RBAC 鉴权依赖；Seed 5 用户 + 5 角色；Alembic `20261031_0001`。
+- 验收：permission 单测通过；`/auth/login`、`/auth/me`、员工无 user:read 返回 403 集成测通过。
 
 ## Stage 3 — Agent, Skill, Tool
 

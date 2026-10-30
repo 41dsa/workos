@@ -16,9 +16,9 @@ class Settings(BaseSettings):
     debug: bool = True
 
     database_url: str = (
-        "postgresql+psycopg://workos:workos@localhost:5432/workos"
+        "postgresql+psycopg://workos:workos@localhost:5433/workos"
     )
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://localhost:6380/0"
 
     jwt_secret: str = "dev-change-me-workos-jwt-secret"
     jwt_algorithm: str = "HS256"

@@ -26,7 +26,11 @@
 ```bash
 cp .env.example .env
 docker compose up -d postgres redis minio
+uv run alembic upgrade head
+uv run python -m scripts.seed
 ```
+
+> Postgres 映射本机 `5433`，Redis 映射本机 `6380`（避免与其他本地实例冲突）。
 
 ### API（本地开发）
 
@@ -35,7 +39,9 @@ uv sync
 uv run uvicorn apps.api.app.main:app --reload --port 8000
 ```
 
-Health: `http://localhost:8000/api/v1/health`
+- Health: `http://localhost:8000/api/v1/health`
+- Login: `POST /api/v1/auth/login`（种子用户 `allen` / `WorkOS@2026`）
+- Me: `GET /api/v1/auth/me`（Bearer Token）
 
 ### Web
 
