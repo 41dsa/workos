@@ -51,3 +51,24 @@ export type SearchHit = {
   method: string;
   document_name?: string | null;
 };
+
+export type BusinessObject = {
+  id: string;
+  object_type: string;
+  name?: string | null;
+  source_system?: string | null;
+  source_id?: string | null;
+  data: Record<string, unknown>;
+  organization_id?: string | null;
+};
+
+export type Integration = {
+  id: string;
+  name: string;
+  type: string;
+  provider: string;
+  status: string;
+  config: Record<string, unknown>;
+  last_sync_at?: string | null;
+  created_at?: string | null;
+};

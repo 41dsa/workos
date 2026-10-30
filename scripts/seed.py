@@ -1,6 +1,7 @@
 """Unified seed entrypoint: python -m scripts.seed"""
 
 from scripts.seed_agent_platform import seed as seed_agent_platform
+from scripts.seed_business import seed as seed_business
 from scripts.seed_identity import seed as seed_identity
 from scripts.seed_knowledge import seed as seed_knowledge
 from scripts.seed_policies import seed as seed_policies
@@ -13,6 +14,7 @@ def main() -> None:
     seed_policies()
     seed_tasks()
     seed_knowledge()
+    seed_business()
 
 
 if __name__ == "__main__":

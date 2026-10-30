@@ -19,6 +19,7 @@ from domain.identity.entities import User
 from infrastructure.db.models.agent import AgentKnowledgeSpaceModel, AgentModel
 from infrastructure.db.models.organization import OrganizationModel
 from infrastructure.db.models.task import TaskModel
+from services.business_object_service.service import BusinessObjectService
 from services.knowledge_service.service import KnowledgeService
 
 
@@ -28,6 +29,7 @@ class ContextService:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._knowledge = KnowledgeService(session)
+        self._business = BusinessObjectService(session)
 
     def build(
         self,
@@ -41,6 +43,7 @@ class ContextService:
     ) -> ExecutionContext:
         filtered_out: list[str] = []
         has_knowledge_read = "knowledge:read" in user_permissions or "agent:read" in user_permissions
+        has_business_read = "business_object:read" in user_permissions
 
         org = None
         if user.organization_id:
@@ -124,6 +127,22 @@ class ContextService:
                     input=task.input or {},
                 )
 
+        business_objects: list[dict[str, Any]] = []
+        if query and has_business_read:
+            for item in self._business.search_for_context(query, limit=8):
+                business_objects.append(
+                    {
+                        "id": str(item.id),
+                        "object_type": item.object_type,
+                        "name": item.name,
+                        "source_system": item.source_system,
+                        "source_id": item.source_id,
+                        "data": item.data,
+                    }
+                )
+        elif query and not has_business_read:
+            filtered_out.append("business_object:permission_denied")
+
         return ExecutionContext(
             user=UserContext(
                 id=user.id,
@@ -140,6 +159,7 @@ class ContextService:
             permissions=PermissionContext(permissions=list(user_permissions)),
             knowledge=knowledge_items,
             memories=memories,
+            business_objects=business_objects,
             task=task_ctx,
             conversation=conversation,
             filtered_out=filtered_out,

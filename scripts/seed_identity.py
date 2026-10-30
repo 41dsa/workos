@@ -86,6 +86,10 @@ PERMISSIONS = [
     ("knowledge", "read"),
     ("knowledge", "write"),
     ("knowledge", "admin"),
+    ("business_object", "read"),
+    ("business_object", "write"),
+    ("integration", "read"),
+    ("integration", "write"),
 ]
 
 
@@ -103,6 +107,10 @@ ROLE_PERMISSION_MAP = {
         "approval:decide",
         "knowledge:read",
         "knowledge:write",
+        "business_object:read",
+        "business_object:write",
+        "integration:read",
+        "integration:write",
     ],
     "employee": [
         "organization:read",
@@ -111,6 +119,7 @@ ROLE_PERMISSION_MAP = {
         "task:write",
         "approval:read",
         "knowledge:read",
+        "business_object:read",
     ],
     "auditor": [
         "user:read",
@@ -121,6 +130,8 @@ ROLE_PERMISSION_MAP = {
         "task:read",
         "approval:read",
         "knowledge:read",
+        "business_object:read",
+        "integration:read",
     ],
     "ai_operator": [
         "organization:read",
@@ -131,6 +142,10 @@ ROLE_PERMISSION_MAP = {
         "approval:read",
         "knowledge:read",
         "knowledge:write",
+        "business_object:read",
+        "business_object:write",
+        "integration:read",
+        "integration:write",
     ],
 }
 

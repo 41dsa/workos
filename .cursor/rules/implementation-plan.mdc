@@ -61,7 +61,10 @@ Status: Done
 
 ## Stage 8 — Business Object, Integration
 
-Status: Pending
+Status: Done
+
+- 落地 business_objects / integrations；BusinessObjectService（统一列表/详情/relations + typed `/customers|products|orders|suppliers`）；IntegrationService（test/sync/disconnect）；Mock ERP/CRM/OA Adapter；Seed 4 客户/产品/供应商/订单 + 3 Integrations；Context 注入 BO；Tool 可读 BO；前端 `/app/business` `/app/integrations`；迁移 `20261031_0006`。
+- 验收：`test_business_api` 通过；ACME/X100/SO-10291 命中；ERP sync upserted≥1；询盘 Task 回归通过。
 
 ## Stage 9 — Workflow, Event Engine
 

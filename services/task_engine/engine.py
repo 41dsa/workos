@@ -343,7 +343,11 @@ class TaskEngine:
         timer = perf_counter()
 
         if step_type == "tool" and tool_code:
-            output = execute_mock_tool(tool_code, {"context": context})
+            output = execute_mock_tool(
+                tool_code,
+                {"context": context},
+                session=self._session,
+            )
             duration_ms = int((perf_counter() - timer) * 1000)
             self._repo.add_tool_call(
                 task_id=task_id,

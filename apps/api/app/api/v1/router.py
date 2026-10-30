@@ -4,7 +4,9 @@ from apps.api.app.api.v1 import (
     agents,
     approvals,
     auth,
+    business_objects,
     health,
+    integrations,
     knowledge,
     organizations,
     runtimes,
@@ -26,3 +28,5 @@ api_router.include_router(tasks.router)
 api_router.include_router(approvals.router)
 api_router.include_router(runtimes.router)
 api_router.include_router(knowledge.router)
+api_router.include_router(business_objects.router)
+api_router.include_router(integrations.router)

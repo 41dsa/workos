@@ -1,4 +1,5 @@
 from infrastructure.db.models.approval import ApprovalModel
+from infrastructure.db.models.business import BusinessObjectModel, IntegrationModel
 from infrastructure.db.models.agent import (
     AgentKnowledgeSpaceModel,
     AgentModel,
@@ -55,4 +56,6 @@ __all__ = [
     "ToolCallModel",
     "PolicyModel",
     "ApprovalModel",
+    "BusinessObjectModel",
+    "IntegrationModel",
 ]
