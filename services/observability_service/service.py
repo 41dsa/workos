@@ -169,14 +169,14 @@ class ObservabilityService:
         )
         router = self.add_span(
             trace_id=trace.id,
-            name="Agent Router",
+            name="Agent 路由",
             span_type="router",
             output={"agent_id": str(task.agent_id) if task.agent_id else None},
             duration_ms=12,
         )
         planner = self.add_span(
             trace_id=trace.id,
-            name="Planner",
+            name="计划器",
             span_type="planner",
             parent_span_id=router.id,
             duration_ms=28,
@@ -210,20 +210,33 @@ class ObservabilityService:
                 output=step.get("output"),
             )
 
-        for call in self._session.scalars(
-            select(ToolCallModel).where(ToolCallModel.task_id == task_id)
-        ).all():
-            self.add_span(
-                trace_id=trace.id,
-                name=call.tool_code,
-                span_type="tool",
-                parent_span_id=planner.id,
-                status=call.status or "completed",
-                duration_ms=call.duration_ms,
-                input_data=call.input,
-                output=call.output,
-                error=call.error,
-            )
+        tool_title = {
+            "CRM.getCustomer": "查询客户",
+            "CRM.createOpportunity": "创建商机",
+            "CRM.sendMessage": "发送客户",
+            "ERP.getProduct": "查询产品",
+            "ERP.getInventory": "查询库存",
+            "ERP.getPrice": "查询价格",
+            "ERP.getOrders": "查询订单",
+            "OA.notify": "通知采购",
+        }
+        # 计划步骤已覆盖业务叙事时，不再并列刷英文 tool_code span，避免 Trace 树重复。
+        has_plan_tool_steps = any(str(step.get("type") or "") == "tool" for step in plan_steps)
+        if not has_plan_tool_steps:
+            for call in self._session.scalars(
+                select(ToolCallModel).where(ToolCallModel.task_id == task_id)
+            ).all():
+                self.add_span(
+                    trace_id=trace.id,
+                    name=tool_title.get(call.tool_code, call.tool_code),
+                    span_type="tool",
+                    parent_span_id=planner.id,
+                    status=call.status or "completed",
+                    duration_ms=call.duration_ms,
+                    input_data=call.input,
+                    output=call.output,
+                    error=call.error,
+                )
 
         final_status = "completed" if task.status == TaskStatus.COMPLETED else (
             "waiting" if task.status == TaskStatus.WAITING_APPROVAL else str(task.status).lower()

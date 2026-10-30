@@ -7,6 +7,35 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { ObservabilityMetrics, Trace } from "@/lib/api/types-domain";
+import { toolDisplayTitle } from "@/lib/execution/summarize-output";
+
+const SPAN_NAME_LABEL: Record<string, string> = {
+  "Agent Router": "Agent 路由",
+  Planner: "计划器",
+};
+
+const SPAN_TYPE_LABEL: Record<string, string> = {
+  router: "路由",
+  planner: "计划",
+  tool: "工具",
+  skill: "技能",
+  reasoning: "推理",
+  retrieval: "检索",
+  approval: "审批",
+  task: "任务",
+};
+
+const ROOT_TYPE_LABEL: Record<string, string> = {
+  task: "任务",
+  workflow: "工作流",
+  agent: "Agent",
+};
+
+function formatSpanName(name: string): string {
+  if (SPAN_NAME_LABEL[name]) return SPAN_NAME_LABEL[name];
+  if (name.includes(".")) return toolDisplayTitle(name);
+  return name;
+}
 
 function SpanTree({
   spans,
@@ -20,12 +49,14 @@ function SpanTree({
       {spans.map((span) => (
         <li key={span.id}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium text-ink">{span.name}</span>
-            <span className="text-xs text-muted">{span.span_type}</span>
-            <StatusBadge status={span.status} />
-            <span className="text-xs text-muted">{span.duration_ms ?? 0}ms</span>
+            <span className="font-medium text-ink">{formatSpanName(span.name)}</span>
             <span className="text-xs text-muted">
-              tok {span.tokens} · ${span.cost}
+              {SPAN_TYPE_LABEL[span.span_type] || span.span_type}
+            </span>
+            <StatusBadge status={span.status} />
+            <span className="text-xs text-muted">{span.duration_ms ?? 0} ms</span>
+            <span className="text-xs text-muted">
+              Token {span.tokens} · ${span.cost}
             </span>
           </div>
           {span.children?.length ? <SpanTree spans={span.children} depth={depth + 1} /> : null}
@@ -91,7 +122,7 @@ export default function ObservabilityPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">监控与 Trace</h1>
-        <p className="mt-1 text-sm text-muted">任务 Trace 树、Token/Cost 与平台执行指标。</p>
+        <p className="mt-1 text-sm text-muted">任务执行树、Token / 费用与平台指标。</p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
@@ -108,11 +139,11 @@ export default function ObservabilityPage() {
             </div>
           </div>
           <div className="border border-line bg-panel p-4 text-sm">
-            <div className="text-muted">Tokens</div>
+            <div className="text-muted">Token 用量</div>
             <div className="mt-1 text-xl font-semibold">{metrics.total_tokens}</div>
           </div>
           <div className="border border-line bg-panel p-4 text-sm">
-            <div className="text-muted">AI Cost</div>
+            <div className="text-muted">AI 费用</div>
             <div className="mt-1 text-xl font-semibold">${metrics.total_cost}</div>
           </div>
         </div>
@@ -120,7 +151,7 @@ export default function ObservabilityPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Traces</h2>
+          <h2 className="text-lg font-semibold">Trace 列表</h2>
           <div className="space-y-2">
             {traces.map((trace) => (
               <button
@@ -136,7 +167,8 @@ export default function ObservabilityPage() {
                   <StatusBadge status={trace.status} />
                 </div>
                 <div className="mt-1 text-xs text-muted">
-                  {trace.root_type}/{trace.root_id.slice(0, 8)} · {trace.duration_ms ?? 0}ms · tok{" "}
+                  {ROOT_TYPE_LABEL[trace.root_type] || trace.root_type} ·{" "}
+                  {trace.root_id.slice(0, 8)} · {trace.duration_ms ?? 0} ms · Token{" "}
                   {trace.total_tokens}
                 </div>
               </button>
@@ -145,7 +177,7 @@ export default function ObservabilityPage() {
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Trace Tree</h2>
+          <h2 className="text-lg font-semibold">执行树</h2>
           {selected ? (
             <div className="border border-line bg-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -153,7 +185,7 @@ export default function ObservabilityPage() {
                 <StatusBadge status={selected.status} />
               </div>
               <div className="mt-2 text-xs text-muted">
-                duration {selected.duration_ms ?? 0}ms · tokens {selected.total_tokens} · cost $
+                耗时 {selected.duration_ms ?? 0} ms · Token {selected.total_tokens} · 费用 $
                 {selected.total_cost}
               </div>
               <div className="mt-4">
@@ -161,7 +193,7 @@ export default function ObservabilityPage() {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-muted">选择左侧 Trace 查看树。</p>
+            <p className="text-sm text-muted">选择左侧 Trace 查看执行树。</p>
           )}
         </section>
       </div>
