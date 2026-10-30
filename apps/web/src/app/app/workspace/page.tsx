@@ -121,7 +121,7 @@ export default function WorkspacePage() {
           items={approvals.slice(0, 6).map((item) => ({
             id: item.id,
             title: formatApprovalActionTitle(item.action_type, item.proposed_action),
-            meta: `风险 ${item.risk_level}`,
+            meta: formatStatusLabel(item.risk_level),
             status: item.status === "pending" ? "WAITING_APPROVAL" : item.status,
             href: `/app/approvals/${item.id}`,
           }))}
@@ -133,14 +133,14 @@ export default function WorkspacePage() {
             ...waiting.slice(0, 3).map((task) => ({
               id: `task-${task.id}`,
               title: task.title,
-              meta: `任务风险 ${task.risk_level || "R3"}`,
+              meta: formatStatusLabel(task.risk_level || "R3"),
               status: task.status,
               href: `/app/tasks/${task.id}`,
             })),
             ...approvals.slice(0, 3).map((item) => ({
               id: `approval-${item.id}`,
               title: formatApprovalActionTitle(item.action_type, item.proposed_action),
-              meta: `审批风险 ${item.risk_level}`,
+              meta: formatStatusLabel(item.risk_level),
               status: item.status === "pending" ? "WAITING_APPROVAL" : item.status,
               href: `/app/approvals/${item.id}`,
             })),

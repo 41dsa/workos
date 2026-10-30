@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
+import { RiskRulesPanel } from "@/components/policy/risk-rules-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { AuditLog } from "@/lib/api/types-domain";
@@ -45,8 +46,9 @@ export default function GovernancePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">AI 治理</h1>
-        <p className="mt-1 text-sm text-muted">Audit Log 只增不删；覆盖登录、审批、集成同步等关键动作。</p>
+        <p className="mt-1 text-sm text-muted">风险策略、审批门禁与审计日志；Audit 只增不删。</p>
       </div>
+      <RiskRulesPanel />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="space-y-3">
         {logs.map((log) => (

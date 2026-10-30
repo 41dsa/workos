@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApprovalActionSummary } from "@/components/approval/action-summary";
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
+import { RiskRulesPanel } from "@/components/policy/risk-rules-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
@@ -91,6 +92,8 @@ export default function ApprovalDetailPage() {
             </div>
           </div>
 
+          <RiskRulesPanel highlight={item.risk_level} />
+
           <div className="grid gap-4 md:grid-cols-2">
             <section className="border border-line bg-panel p-4">
               <h2 className="font-medium">为什么要做</h2>
@@ -99,7 +102,8 @@ export default function ApprovalDetailPage() {
             <section className="border border-line bg-panel p-4">
               <h2 className="font-medium">风险与后果</h2>
               <p className="mt-2 text-sm text-muted">
-                风险等级 {item.risk_level}。批准后将继续执行外部动作；拒绝则任务终止于当前步骤。
+                当前动作风险为 {formatStatusLabel(item.risk_level)}。
+                批准后将继续执行外部动作；拒绝则任务终止于当前步骤。
               </p>
             </section>
             <section className="border border-line bg-panel p-4 md:col-span-2">

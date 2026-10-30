@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApprovalActionSummary } from "@/components/approval/action-summary";
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
+import { RiskRulesPanel } from "@/components/policy/risk-rules-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
@@ -77,6 +78,7 @@ export default function ApprovalsPage() {
         <h1 className="text-2xl font-semibold text-ink">审批中心</h1>
         <p className="mt-1 text-sm text-muted">展示动作、证据、影响与风险，支持批准 / 拒绝 / 接管。</p>
       </div>
+      <RiskRulesPanel compact highlight="R4" />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="space-y-4">
         {items.map((item) => (
