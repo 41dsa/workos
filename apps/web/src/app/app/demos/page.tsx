@@ -7,6 +7,26 @@ import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
+import { toolDisplayTitle } from "@/lib/execution/summarize-output";
+import { formatAgentName } from "@/lib/i18n/labels";
+
+const SYSTEM_LABEL: Record<string, string> = {
+  "mock-crm": "模拟 CRM",
+  "mock-erp": "模拟 ERP",
+  "mock-oa": "模拟 OA",
+  knowledge: "知识库",
+  "business-object": "业务对象",
+};
+
+function formatSystems(systems: string[]): string {
+  return systems.map((item) => SYSTEM_LABEL[item] || item).join("、");
+}
+
+function formatToolChain(toolCodes: string[]): string {
+  const labels = toolCodes.map((code) => toolDisplayTitle(code));
+  // 相邻重复步骤合并，避免演示结果刷屏
+  return labels.filter((label, index) => index === 0 || label !== labels[index - 1]).join(" → ");
+}
 
 type DemoItem = {
   code: string;
@@ -109,7 +129,8 @@ export default function DemosPage() {
               <h2 className="mt-2 text-xl font-semibold text-ink">{demo.name}</h2>
               <p className="mt-2 flex-1 text-sm text-muted">{demo.description}</p>
               <div className="mt-3 text-xs text-muted">
-                Agent: {demo.agent_code} · Systems: {demo.systems.join(", ")}
+                数字员工：{formatAgentName({ code: demo.agent_code })} · 系统：
+                {formatSystems(demo.systems)}
               </div>
               <div className="mt-2 rounded border border-line bg-white/40 px-3 py-2 text-sm text-ink">
                 {demo.prompt}
@@ -142,7 +163,9 @@ export default function DemosPage() {
                     <StatusBadge status={result.task_status || result.status} />
                   </div>
                   {result.tool_codes?.length ? (
-                    <div className="text-xs text-muted">Tools: {result.tool_codes.join(" → ")}</div>
+                    <div className="text-xs text-muted">
+                      执行步骤：{formatToolChain(result.tool_codes)}
+                    </div>
                   ) : null}
                   {result.answer ? <p className="text-ink">{result.answer}</p> : null}
                   {result.sources?.length ? (
@@ -157,7 +180,7 @@ export default function DemosPage() {
                   <div className="flex flex-wrap gap-2 pt-1">
                     {result.task_id ? (
                       <Link href={`/app/tasks/${result.task_id}`} className="text-primary">
-                        查看 Task
+                        查看任务
                       </Link>
                     ) : null}
                     {result.approval_id ? (
@@ -167,12 +190,12 @@ export default function DemosPage() {
                     ) : null}
                     {result.trace_id ? (
                       <Link href="/app/observability" className="text-primary">
-                        Trace
+                        查看 Trace
                       </Link>
                     ) : null}
                     {result.workflow_run_id ? (
                       <Link href="/app/automation/workflows" className="text-primary">
-                        工作流
+                        查看工作流
                       </Link>
                     ) : null}
                   </div>
