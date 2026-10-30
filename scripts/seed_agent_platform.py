@@ -1,0 +1,435 @@
+"""Seed Runtime / Model / Tool / Skill / Agent baseline data."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+
+from infrastructure.db.models.agent import (
+    AgentKnowledgeSpaceModel,
+    AgentModel,
+    AgentSkillModel,
+    AgentToolModel,
+    AgentVersionModel,
+)
+from infrastructure.db.models.knowledge import KnowledgeSpaceModel
+from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
+from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
+from infrastructure.db.models.tool import ToolModel, ToolVersionModel
+from infrastructure.db.session import SessionLocal
+from scripts import seed_identity as identity_seed
+
+ALLEN_ID = identity_seed.USERS[0]["id"]
+DEPT_SALES_ID = identity_seed.DEPT_SALES_ID
+DEPT_OPS_ID = identity_seed.DEPT_OPS_ID
+
+RUNTIME_MOCK_ID = uuid.UUID("55555555-5555-5555-5555-555555555501")
+MODEL_MOCK_ID = uuid.UUID("55555555-5555-5555-5555-555555555502")
+KNOWLEDGE_PRODUCT_ID = uuid.UUID("55555555-5555-5555-5555-555555555503")
+
+TOOL_IDS = {
+    "CRM.getCustomer": uuid.UUID("66666666-6666-6666-6666-666666666601"),
+    "ERP.getProduct": uuid.UUID("66666666-6666-6666-6666-666666666602"),
+    "ERP.getInventory": uuid.UUID("66666666-6666-6666-6666-666666666603"),
+    "ERP.getPrice": uuid.UUID("66666666-6666-6666-6666-666666666604"),
+    "CRM.createOpportunity": uuid.UUID("66666666-6666-6666-6666-666666666605"),
+    "CRM.sendMessage": uuid.UUID("66666666-6666-6666-6666-666666666606"),
+}
+
+SKILL_INQUIRE_QUOTE_ID = uuid.UUID("77777777-7777-7777-7777-777777777701")
+SKILL_KNOWLEDGE_QA_ID = uuid.UUID("77777777-7777-7777-7777-777777777702")
+SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
+
+AGENT_DEFS = [
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888801"),
+        "name": "Sales Agent",
+        "code": "sales-agent",
+        "goal": "处理客户询盘、报价与 CRM 跟进",
+        "role": "销售数字员工",
+        "department_id": DEPT_SALES_ID,
+        "risk_level": "R4",
+        "skill_ids": [SKILL_INQUIRE_QUOTE_ID],
+        "tool_codes": [
+            "CRM.getCustomer",
+            "ERP.getProduct",
+            "ERP.getInventory",
+            "ERP.getPrice",
+            "CRM.createOpportunity",
+            "CRM.sendMessage",
+        ],
+        "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888802"),
+        "name": "Customer Service Agent",
+        "code": "customer-service-agent",
+        "goal": "处理客诉、售后问答与工单",
+        "role": "客服数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R3",
+        "skill_ids": [SKILL_KNOWLEDGE_QA_ID],
+        "tool_codes": ["CRM.getCustomer"],
+        "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888803"),
+        "name": "SCM Agent",
+        "code": "scm-agent",
+        "goal": "识别供应链风险并生成采购建议",
+        "role": "供应链数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R3",
+        "skill_ids": [SKILL_SUPPLIER_RISK_ID],
+        "tool_codes": ["ERP.getInventory", "ERP.getProduct"],
+        "knowledge_ids": [],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888804"),
+        "name": "HR Agent",
+        "code": "hr-agent",
+        "goal": "支持招聘筛选与候选人沟通",
+        "role": "HR 数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R3",
+        "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888805"),
+        "name": "GTM Agent",
+        "code": "gtm-agent",
+        "goal": "支持市场分析与 Campaign 策划",
+        "role": "GTM 数字员工",
+        "department_id": DEPT_SALES_ID,
+        "risk_level": "R2",
+        "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888806"),
+        "name": "IPD Agent",
+        "code": "ipd-agent",
+        "goal": "跟踪项目风险与里程碑",
+        "role": "IPD 数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R2",
+        "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888807"),
+        "name": "Knowledge Agent",
+        "code": "knowledge-agent",
+        "goal": "企业知识问答并给出引用来源",
+        "role": "知识数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R1",
+        "skill_ids": [SKILL_KNOWLEDGE_QA_ID],
+        "tool_codes": [],
+        "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888808"),
+        "name": "Operations Agent",
+        "code": "operations-agent",
+        "goal": "协调日常运营任务与异常处理",
+        "role": "运营数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R2",
+        "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": uuid.UUID("88888888-8888-8888-8888-888888888809"),
+        "name": "Finance Agent",
+        "code": "finance-agent",
+        "goal": "支持财务核对与高风险审批辅助",
+        "role": "财务数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R5",
+        "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+]
+
+
+def _ensure_tool(session, *, tool_id: uuid.UUID, name: str, code: str, risk_level: str) -> None:
+    if session.get(ToolModel, tool_id) is not None:
+        return
+    session.add(
+        ToolModel(
+            id=tool_id,
+            name=name,
+            code=code,
+            type="api",
+            description=f"Mock enterprise tool {code}",
+            input_schema={"type": "object"},
+            output_schema={"type": "object"},
+            endpoint=f"mock://{code}",
+            risk_level=risk_level,
+            timeout_ms=30000,
+            retry_policy={"max_attempts": 3, "backoff": "exponential"},
+            enabled=True,
+            version=1,
+        )
+    )
+    session.flush()
+    session.add(
+        ToolVersionModel(
+            id=uuid.uuid4(),
+            tool_id=tool_id,
+            version=1,
+            input_schema={"type": "object"},
+            output_schema={"type": "object"},
+            endpoint=f"mock://{code}",
+            config={},
+            status="published",
+        )
+    )
+
+
+def seed() -> None:
+    session = SessionLocal()
+    try:
+        if session.get(RuntimeModel, RUNTIME_MOCK_ID) is None:
+            session.add(
+                RuntimeModel(
+                    id=RUNTIME_MOCK_ID,
+                    name="Mock Runtime",
+                    code="mock-runtime",
+                    provider="custom",
+                    endpoint="mock://runtime",
+                    auth_config={},
+                    capabilities=["plan", "tool", "stream"],
+                    status="active",
+                )
+            )
+
+        if session.get(ModelRegistryModel, MODEL_MOCK_ID) is None:
+            session.add(
+                ModelRegistryModel(
+                    id=MODEL_MOCK_ID,
+                    name="Mock LLM",
+                    code="mock-llm",
+                    provider="mock",
+                    model_name="mock-gpt",
+                    config={"temperature": 0.2},
+                    enabled=True,
+                )
+            )
+
+        if session.get(KnowledgeSpaceModel, KNOWLEDGE_PRODUCT_ID) is None:
+            session.add(
+                KnowledgeSpaceModel(
+                    id=KNOWLEDGE_PRODUCT_ID,
+                    name="产品与售后知识",
+                    description="产品手册、售后政策与 FAQ",
+                    visibility="internal",
+                )
+            )
+
+        for tool_id, name, code, risk in [
+            (TOOL_IDS["CRM.getCustomer"], "CRM Get Customer", "CRM.getCustomer", "R1"),
+            (TOOL_IDS["ERP.getProduct"], "ERP Get Product", "ERP.getProduct", "R1"),
+            (TOOL_IDS["ERP.getInventory"], "ERP Get Inventory", "ERP.getInventory", "R1"),
+            (TOOL_IDS["ERP.getPrice"], "ERP Get Price", "ERP.getPrice", "R2"),
+            (TOOL_IDS["CRM.createOpportunity"], "CRM Create Opportunity", "CRM.createOpportunity", "R3"),
+            (TOOL_IDS["CRM.sendMessage"], "CRM Send Message", "CRM.sendMessage", "R4"),
+        ]:
+            _ensure_tool(session, tool_id=tool_id, name=name, code=code, risk_level=risk)
+
+        if session.get(SkillModel, SKILL_INQUIRE_QUOTE_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_INQUIRE_QUOTE_ID,
+                    name="客户询盘报价处理",
+                    code="inquire-quote",
+                    description="判断客户询盘是否可以报价并生成建议",
+                    input_schema={
+                        "type": "object",
+                        "properties": {
+                            "customer": {"type": "string"},
+                            "product": {"type": "string"},
+                            "quantity": {"type": "integer"},
+                        },
+                    },
+                    output_schema={"type": "object"},
+                    risk_level="R4",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_INQUIRE_QUOTE_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+            for index, code in enumerate(
+                [
+                    "CRM.getCustomer",
+                    "ERP.getProduct",
+                    "ERP.getInventory",
+                    "ERP.getPrice",
+                    "CRM.createOpportunity",
+                    "CRM.sendMessage",
+                ]
+            ):
+                session.add(
+                    SkillToolModel(
+                        id=uuid.uuid4(),
+                        skill_id=SKILL_INQUIRE_QUOTE_ID,
+                        tool_id=TOOL_IDS[code],
+                        sort_order=index,
+                    )
+                )
+
+        if session.get(SkillModel, SKILL_KNOWLEDGE_QA_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_KNOWLEDGE_QA_ID,
+                    name="产品知识问答",
+                    code="product-knowledge-qa",
+                    description="基于知识空间回答产品与售后问题",
+                    input_schema={"type": "object", "properties": {"question": {"type": "string"}}},
+                    output_schema={"type": "object"},
+                    risk_level="R1",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_KNOWLEDGE_QA_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+
+        if session.get(SkillModel, SKILL_SUPPLIER_RISK_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_SUPPLIER_RISK_ID,
+                    name="供应商延期风险研判",
+                    code="supplier-delay-risk",
+                    description="评估供应商延期对订单与库存的影响",
+                    input_schema={"type": "object"},
+                    output_schema={"type": "object"},
+                    risk_level="R3",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_SUPPLIER_RISK_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+            for index, code in enumerate(["ERP.getInventory", "ERP.getProduct"]):
+                session.add(
+                    SkillToolModel(
+                        id=uuid.uuid4(),
+                        skill_id=SKILL_SUPPLIER_RISK_ID,
+                        tool_id=TOOL_IDS[code],
+                        sort_order=index,
+                    )
+                )
+
+        session.flush()
+
+        for agent_def in AGENT_DEFS:
+            if session.get(AgentModel, agent_def["id"]) is not None:
+                continue
+            session.add(
+                AgentModel(
+                    id=agent_def["id"],
+                    name=agent_def["name"],
+                    code=agent_def["code"],
+                    description=agent_def["goal"],
+                    goal=agent_def["goal"],
+                    role=agent_def["role"],
+                    department_id=agent_def["department_id"],
+                    runtime_id=RUNTIME_MOCK_ID,
+                    status="published",
+                    current_version=1,
+                    risk_level=agent_def["risk_level"],
+                    created_by=ALLEN_ID,
+                )
+            )
+            session.flush()
+            session.add(
+                AgentVersionModel(
+                    id=uuid.uuid4(),
+                    agent_id=agent_def["id"],
+                    version=1,
+                    model_id=MODEL_MOCK_ID,
+                    system_prompt=f"You are {agent_def['name']}.",
+                    config={},
+                    status="published",
+                    created_by=ALLEN_ID,
+                )
+            )
+            for skill_id in agent_def["skill_ids"]:
+                session.add(
+                    AgentSkillModel(
+                        id=uuid.uuid4(),
+                        agent_id=agent_def["id"],
+                        skill_id=skill_id,
+                    )
+                )
+            for tool_code in agent_def["tool_codes"]:
+                session.add(
+                    AgentToolModel(
+                        id=uuid.uuid4(),
+                        agent_id=agent_def["id"],
+                        tool_id=TOOL_IDS[tool_code],
+                    )
+                )
+            for knowledge_id in agent_def["knowledge_ids"]:
+                session.add(
+                    AgentKnowledgeSpaceModel(
+                        id=uuid.uuid4(),
+                        agent_id=agent_def["id"],
+                        knowledge_space_id=knowledge_id,
+                    )
+                )
+
+        session.commit()
+        agent_count = len(session.scalars(select(AgentModel.id)).all())
+        print("Agent platform seed completed.")
+        print(f"Agent count: {agent_count}")
+        print("Agents:", ", ".join(item["code"] for item in AGENT_DEFS))
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+if __name__ == "__main__":
+    seed()

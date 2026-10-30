@@ -1,0 +1,75 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql+psycopg://workos:workos@localhost:5433/workos",
+)
+
+
+def _db_available() -> bool:
+    try:
+        engine = create_engine(DATABASE_URL, connect_args={"connect_timeout": 3})
+        with engine.connect() as connection:
+            connection.execute(text("select 1"))
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _db_available(), reason="PostgreSQL unavailable")
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    from apps.api.app.main import app
+
+    return TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def auth_headers(client: TestClient) -> dict[str, str]:
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "allen", "password": "WorkOS@2026"},
+    )
+    assert login.status_code == 200
+    token = login.json()["data"]["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_list_agents_includes_sales(client: TestClient, auth_headers: dict[str, str]) -> None:
+    response = client.get("/api/v1/agents", headers=auth_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    codes = {agent["code"] for agent in body["data"]}
+    assert "sales-agent" in codes
+    assert "finance-agent" in codes
+    assert len(codes) >= 9
+
+
+def test_sales_agent_bindings(client: TestClient, auth_headers: dict[str, str]) -> None:
+    agents = client.get("/api/v1/agents", headers=auth_headers).json()["data"]
+    sales = next(agent for agent in agents if agent["code"] == "sales-agent")
+    detail = client.get(f"/api/v1/agents/{sales['id']}", headers=auth_headers)
+    assert detail.status_code == 200
+    data = detail.json()["data"]
+    assert data["status"] == "published"
+    assert len(data["skill_ids"]) >= 1
+    assert len(data["tool_ids"]) >= 1
+    assert len(data["versions"]) >= 1
+
+
+def test_list_skills_and_tools(client: TestClient, auth_headers: dict[str, str]) -> None:
+    skills = client.get("/api/v1/skills", headers=auth_headers)
+    tools = client.get("/api/v1/tools", headers=auth_headers)
+    assert skills.status_code == 200
+    assert tools.status_code == 200
+    skill_codes = {item["code"] for item in skills.json()["data"]}
+    tool_codes = {item["code"] for item in tools.json()["data"]}
+    assert "inquire-quote" in skill_codes
+    assert "CRM.sendMessage" in tool_codes

@@ -42,6 +42,8 @@ uv run uvicorn apps.api.app.main:app --reload --port 8000
 - Health: `http://localhost:8000/api/v1/health`
 - Login: `POST /api/v1/auth/login`（种子用户 `allen` / `WorkOS@2026`）
 - Me: `GET /api/v1/auth/me`（Bearer Token）
+- Agents: `GET /api/v1/agents`（需登录；含 Sales/Finance 等 9 个种子 Agent）
+- Skills / Tools: `GET /api/v1/skills`、`GET /api/v1/tools`
 
 ### Web
 

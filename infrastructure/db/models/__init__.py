@@ -1,3 +1,10 @@
+from infrastructure.db.models.agent import (
+    AgentKnowledgeSpaceModel,
+    AgentModel,
+    AgentSkillModel,
+    AgentToolModel,
+    AgentVersionModel,
+)
 from infrastructure.db.models.identity import (
     PermissionModel,
     RoleModel,
@@ -5,7 +12,11 @@ from infrastructure.db.models.identity import (
     UserModel,
     UserRoleModel,
 )
+from infrastructure.db.models.knowledge import KnowledgeSpaceModel
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
+from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
+from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
+from infrastructure.db.models.tool import ToolModel, ToolVersionModel
 
 __all__ = [
     "OrganizationModel",
@@ -15,4 +26,17 @@ __all__ = [
     "PermissionModel",
     "UserRoleModel",
     "RolePermissionModel",
+    "RuntimeModel",
+    "ModelRegistryModel",
+    "KnowledgeSpaceModel",
+    "ToolModel",
+    "ToolVersionModel",
+    "SkillModel",
+    "SkillVersionModel",
+    "SkillToolModel",
+    "AgentModel",
+    "AgentVersionModel",
+    "AgentSkillModel",
+    "AgentToolModel",
+    "AgentKnowledgeSpaceModel",
 ]

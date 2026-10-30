@@ -1,0 +1,131 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+
+from apps.api.app.api.v1.schemas.agent_platform import AgentCreateRequest, AgentOut
+from apps.api.app.application.agent_platform_service import AgentPlatformService
+from apps.api.app.common.response import success_response
+from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
+
+router = APIRouter(prefix="/agents", tags=["agents"])
+
+
+@router.get("")
+def list_agents(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "read")
+    service = AgentPlatformService(session)
+    agents = [
+        AgentOut.model_validate(agent, from_attributes=True).model_dump(mode="json")
+        for agent in service.list_agents()
+    ]
+    return success_response(agents, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.post("")
+def create_agent(
+    payload: AgentCreateRequest,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "write")
+    service = AgentPlatformService(session)
+    agent = service.create_agent(
+        actor=current_user,
+        name=payload.name,
+        code=payload.code,
+        goal=payload.goal,
+        description=payload.description,
+        role=payload.role,
+        department_id=payload.department_id,
+        runtime_id=payload.runtime_id,
+        risk_level=payload.risk_level,
+        system_prompt=payload.system_prompt,
+        model_id=payload.model_id,
+        skill_ids=payload.skill_ids,
+        tool_ids=payload.tool_ids,
+        knowledge_space_ids=payload.knowledge_space_ids,
+    )
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.get("/{agent_id}")
+def get_agent(
+    agent_id: UUID,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "read")
+    service = AgentPlatformService(session)
+    agent = service.get_agent(agent_id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.get("/{agent_id}/versions")
+def list_agent_versions(
+    agent_id: UUID,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "read")
+    service = AgentPlatformService(session)
+    agent = service.get_agent(agent_id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        [version.model_dump(mode="json") for version in data.versions],
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.post("/{agent_id}/publish")
+def publish_agent(
+    agent_id: UUID,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "write")
+    service = AgentPlatformService(session)
+    agent = service.publish_agent(agent_id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.post("/{agent_id}/pause")
+def pause_agent(
+    agent_id: UUID,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "write")
+    service = AgentPlatformService(session)
+    agent = service.pause_agent(agent_id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )

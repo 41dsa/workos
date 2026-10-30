@@ -1,0 +1,84 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class ToolOut(BaseModel):
+    id: UUID
+    name: str
+    code: str
+    type: str
+    description: str | None = None
+    input_schema: dict
+    output_schema: dict
+    endpoint: str | None = None
+    risk_level: str
+    timeout_ms: int
+    retry_policy: dict
+    enabled: bool
+    version: int
+    created_at: datetime | None = None
+
+
+class SkillOut(BaseModel):
+    id: UUID
+    name: str
+    code: str
+    description: str | None = None
+    input_schema: dict
+    output_schema: dict
+    risk_level: str
+    status: str
+    current_version: int
+    tool_ids: list[UUID] = []
+    created_at: datetime | None = None
+
+
+class AgentVersionOut(BaseModel):
+    id: UUID
+    agent_id: UUID
+    version: int
+    model_id: UUID | None = None
+    system_prompt: str | None = None
+    config: dict = {}
+    status: str
+    created_by: UUID | None = None
+    created_at: datetime | None = None
+
+
+class AgentOut(BaseModel):
+    id: UUID
+    name: str
+    code: str
+    description: str | None = None
+    goal: str
+    role: str | None = None
+    department_id: UUID | None = None
+    runtime_id: UUID | None = None
+    status: str
+    current_version: int
+    risk_level: str
+    created_by: UUID
+    skill_ids: list[UUID] = []
+    tool_ids: list[UUID] = []
+    knowledge_space_ids: list[UUID] = []
+    versions: list[AgentVersionOut] = []
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class AgentCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=1, max_length=100)
+    goal: str = Field(min_length=1)
+    description: str | None = None
+    role: str | None = None
+    department_id: UUID | None = None
+    runtime_id: UUID | None = None
+    risk_level: str = "R2"
+    system_prompt: str | None = None
+    model_id: UUID | None = None
+    skill_ids: list[UUID] = []
+    tool_ids: list[UUID] = []
+    knowledge_space_ids: list[UUID] = []

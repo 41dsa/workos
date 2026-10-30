@@ -26,7 +26,10 @@ Status: Done
 
 ## Stage 3 — Agent, Skill, Tool
 
-Status: Pending
+Status: Done
+
+- 落地 runtimes/models/knowledge_spaces/tools/skills/agents 及版本与绑定表；Agents/Skills/Tools API；Seed 9 Agents + 询盘 Skill/Tools；迁移 `20261031_0002`。
+- 验收：列表含 sales/finance；Sales Agent 绑定 skill/tool/version；integration tests 通过。
 
 ## Stage 4 — Task Engine, Execution Engine
 
