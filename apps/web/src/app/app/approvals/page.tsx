@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { ApprovalActionSummary } from "@/components/approval/action-summary";
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
+import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
 
 type Approval = {
   id: string;
@@ -82,7 +84,7 @@ export default function ApprovalsPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <Link href={`/app/approvals/${item.id}`} className="font-semibold text-ink hover:underline">
-                  {item.action_type}
+                  {formatApprovalActionTitle(item.action_type, item.proposed_action)}
                 </Link>
                 <div className="mt-1 text-sm text-muted">{item.reason}</div>
               </div>
@@ -94,16 +96,17 @@ export default function ApprovalsPage() {
             <div className="mt-3 text-xs text-muted">
               任务：
               <Link href={`/app/tasks/${item.task_id}`} className="text-primary">
-                {item.task_id}
+                {item.task_id.slice(0, 8)}…
               </Link>
             </div>
-            <pre className="mt-3 overflow-auto bg-surface p-3 text-xs text-muted">
-              {JSON.stringify(
-                { proposed_action: item.proposed_action, impact: item.impact },
-                null,
-                2,
-              )}
-            </pre>
+            <div className="mt-3">
+              <ApprovalActionSummary
+                actionType={item.action_type}
+                proposedAction={item.proposed_action}
+                impact={item.impact}
+                compact
+              />
+            </div>
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
