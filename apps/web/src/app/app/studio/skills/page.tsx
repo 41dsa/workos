@@ -6,7 +6,7 @@ import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
-import type { Agent, Task } from "@/lib/api/types-domain";
+import type { Agent, Runtime, Task } from "@/lib/api/types-domain";
 import { formatAgentName } from "@/lib/i18n/labels";
 
 const NAV = [
@@ -29,6 +29,7 @@ const NAV = [
 export default function AgentStudioPage() {
   const { user, loading, refresh } = useAuthSession();
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [runtimes, setRuntimes] = useState<Runtime[]>([]);
   const [agentId, setAgentId] = useState("");
   const [nav, setNav] = useState<(typeof NAV)[number]>("基本信息");
   const [message, setMessage] = useState<string | null>(null);
@@ -38,12 +39,19 @@ export default function AgentStudioPage() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    apiClient
-      .get<Agent[]>("/agents")
-      .then((data) => {
+    Promise.all([
+      apiClient.get<Agent[]>("/agents"),
+      apiClient.get<Runtime[]>("/runtimes"),
+    ])
+      .then(([agentData, runtimeData]) => {
         if (cancelled) return;
-        setAgents(data);
-        setAgentId(data.find((item) => item.code === "sales-agent")?.id ?? data[0]?.id ?? "");
+        setAgents(agentData);
+        setRuntimes(runtimeData);
+        setAgentId(
+          agentData.find((item) => item.code === "sales-agent")?.id ??
+            agentData[0]?.id ??
+            "",
+        );
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -54,6 +62,12 @@ export default function AgentStudioPage() {
   }, [user]);
 
   const agent = agents.find((item) => item.id === agentId) ?? null;
+  const runtimeLabel = (() => {
+    if (!agent?.runtime_id) return "未绑定";
+    const runtime = runtimes.find((item) => item.id === agent.runtime_id);
+    if (!runtime) return agent.runtime_id;
+    return `${runtime.name}（${runtime.code}）`;
+  })();
 
   async function liveTest() {
     if (!agent) return;
@@ -160,7 +174,7 @@ export default function AgentStudioPage() {
               <Field label="目标" value={agent.goal} />
               <Field label="角色" value={agent.role || "—"} />
               <Field label="风险等级" value={formatStatusLabel(agent.risk_level)} />
-              <Field label="运行时" value={agent.runtime_id || "未绑定"} />
+              <Field label="运行时" value={runtimeLabel} />
               <Field label="技能数" value={String(agent.skill_ids.length)} />
               <Field label="工具数" value={String(agent.tool_ids.length)} />
               <Field label="知识空间" value={String(agent.knowledge_space_ids?.length ?? 0)} />
