@@ -1,3 +1,4 @@
+from infrastructure.db.models.approval import ApprovalModel
 from infrastructure.db.models.agent import (
     AgentKnowledgeSpaceModel,
     AgentModel,
@@ -14,6 +15,7 @@ from infrastructure.db.models.identity import (
 )
 from infrastructure.db.models.knowledge import KnowledgeSpaceModel
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
+from infrastructure.db.models.policy import PolicyModel
 from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
 from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
 from infrastructure.db.models.task import TaskExecutionModel, TaskModel, ToolCallModel
@@ -43,4 +45,6 @@ __all__ = [
     "TaskModel",
     "TaskExecutionModel",
     "ToolCallModel",
+    "PolicyModel",
+    "ApprovalModel",
 ]

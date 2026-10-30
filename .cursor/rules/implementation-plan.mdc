@@ -40,7 +40,10 @@ Status: Done
 
 ## Stage 5 — Policy, Risk, Approval
 
-Status: Pending
+Status: Done
+
+- 落地 policies/approvals；PolicyService 风险判定；ApprovalService 批准/拒绝/修改/转交；TaskEngine 遇 R4/R5 创建审批单；前端审批中心与任务详情批准；迁移 `20261031_0004`。
+- 验收：询盘 WAITING_APPROVAL 生成审批；直接 resume 被拒；approve 后任务 COMPLETED。
 
 ## Stage 6 — Runtime Gateway, Dify/Coze/n8n/LangGraph Adapter
 

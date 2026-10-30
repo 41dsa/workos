@@ -46,7 +46,8 @@ uv run uvicorn apps.api.app.main:app --reload --port 8002
 - Me: `GET /api/v1/auth/me`（Bearer Token）
 - Agents: `GET /api/v1/agents`（需登录；含 Sales/Finance 等 9 个种子 Agent）
 - Skills / Tools: `GET /api/v1/skills`、`GET /api/v1/tools`
-- Tasks: `POST /api/v1/tasks`（Sales 询盘会跑到 `WAITING_APPROVAL`，`POST .../resume` 继续完成）
+- Tasks: `POST /api/v1/tasks`（Sales 询盘会跑到 `WAITING_APPROVAL`）
+- Approvals: `GET /api/v1/approvals`，`POST /api/v1/approvals/{id}/approve` 后任务继续完成
 
 
 ### Web

@@ -11,13 +11,17 @@ from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError,
 from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
 from infrastructure.db.models.agent import AgentModel
 from infrastructure.db.repositories.task_repository import TaskRepository
+from services.approval_service.service import ApprovalService
 from services.planner.plan_builder import build_execution_plan, plan_to_dict
+from services.policy_service.service import PolicyService
 
 
 class TaskEngine:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._repo = TaskRepository(session)
+        self._policy = PolicyService(session)
+        self._approvals = ApprovalService(session)
 
     def create_task(
         self,
@@ -107,8 +111,7 @@ class TaskEngine:
     def resume_task(self, task_id: UUID) -> Task:
         model = self._require_task_model(task_id)
         if model.status == TaskStatus.WAITING_APPROVAL:
-            # Stage 5 will gate this with Approval; Stage 4 allows explicit resume after wait.
-            return self._continue_from_waiting(task_id)
+            raise ValidationFailedError("等待审批中的任务请通过 Approval API 批准后继续")
         if model.status != TaskStatus.PAUSED:
             raise ValidationFailedError(f"任务状态 {model.status} 不可恢复")
 
@@ -118,6 +121,41 @@ class TaskEngine:
         model.status = TaskStatus.RUNNING
         self._session.flush()
         return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
+
+    def continue_after_approval(
+        self,
+        task_id: UUID,
+        *,
+        modified_action: dict | None = None,
+    ) -> Task:
+        execution = self._repo.get_latest_execution_model(task_id)
+        if execution is None:
+            raise WorkOSError("EXECUTION_MISSING", "缺少执行记录", status_code=409)
+        model = self._require_task_model(task_id)
+        if model.status != TaskStatus.WAITING_APPROVAL:
+            raise ValidationFailedError(f"任务状态 {model.status} 不是等待审批")
+        context = dict(execution.context or {})
+        context["approval_granted"] = True
+        if modified_action is not None:
+            context["modified_action"] = modified_action
+        execution.context = context
+        model.status = TaskStatus.RUNNING
+        self._session.flush()
+        return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
+
+    def mark_rejected(self, task_id: UUID, *, comment: str | None = None) -> Task:
+        model = self._require_task_model(task_id)
+        model.status = TaskStatus.CANCELLED
+        model.completed_at = datetime.now(UTC)
+        model.current_step = "approval_rejected"
+        model.output = {"rejected": True, "comment": comment}
+        execution = self._repo.get_latest_execution_model(task_id)
+        if execution is not None:
+            execution.status = TaskStatus.CANCELLED
+            execution.completed_at = datetime.now(UTC)
+            execution.result = model.output
+        self._session.commit()
+        return self.get_task(task_id)
 
     def cancel_task(self, task_id: UUID) -> Task:
         model = self._require_task_model(task_id)
@@ -181,18 +219,6 @@ class TaskEngine:
             )
         return events
 
-    def _continue_from_waiting(self, task_id: UUID) -> Task:
-        execution = self._repo.get_latest_execution_model(task_id)
-        if execution is None:
-            raise WorkOSError("EXECUTION_MISSING", "缺少执行记录", status_code=409)
-        model = self._require_task_model(task_id)
-        context = dict(execution.context or {})
-        context["approval_granted"] = True
-        execution.context = context
-        model.status = TaskStatus.RUNNING
-        self._session.flush()
-        return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
-
     def _run_execution(self, *, task_id: UUID, execution_id: UUID, resume: bool = False) -> Task:
         model = self._require_task_model(task_id)
         execution = self._repo.get_execution(execution_id)
@@ -215,15 +241,40 @@ class TaskEngine:
                 execution.plan = plan
                 self._session.flush()
 
-                risk_level = step.get("riskLevel")
-                if risk_level == "R4" and not context.get("approval_granted"):
+                risk_level = step.get("riskLevel") or "R1"
+                action_type = step.get("toolCode") or step.get("title") or step.get("id")
+                risk = self._policy.evaluate_risk(
+                    action_type=str(action_type),
+                    risk_level=str(risk_level),
+                )
+                if risk.requires_approval and not context.get("approval_granted"):
                     step["status"] = "waiting"
                     model.status = TaskStatus.WAITING_APPROVAL
-                    model.risk_level = "R4"
+                    model.risk_level = risk.risk_level.value
                     model.current_step = step.get("id")
                     execution.status = TaskStatus.WAITING_APPROVAL
                     execution.plan = plan
                     execution.context = context
+                    self._approvals.create_approval(
+                        task_id=task_id,
+                        execution_id=execution_id,
+                        action_type=str(action_type),
+                        risk_level=risk.risk_level.value,
+                        reason=risk.reason,
+                        proposed_action={
+                            "step_id": step.get("id"),
+                            "title": step.get("title"),
+                            "type": step.get("type"),
+                            "tool_code": step.get("toolCode"),
+                            "risk_level": risk.risk_level.value,
+                        },
+                        impact={
+                            "task_id": str(task_id),
+                            "customer": (model.input or {}).get("customer"),
+                            "product": (model.input or {}).get("product"),
+                            "quantity": (model.input or {}).get("quantity"),
+                        },
+                    )
                     self._session.commit()
                     return self.get_task(task_id)
 

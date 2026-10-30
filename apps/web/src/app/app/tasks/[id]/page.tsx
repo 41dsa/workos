@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -17,22 +18,33 @@ type TimelineEvent = {
   step_id?: string;
 };
 
+type Approval = {
+  id: string;
+  task_id: string;
+  status: string;
+  action_type: string;
+  reason: string;
+};
+
 export default function TaskDetailPage() {
   const params = useParams<{ id: string }>();
   const taskId = params.id;
   const { user, loading, refresh } = useAuthSession();
   const [task, setTask] = useState<Task | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [approval, setApproval] = useState<Approval | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [taskData, timelineData] = await Promise.all([
+    const [taskData, timelineData, approvals] = await Promise.all([
       apiClient.get<Task>(`/tasks/${taskId}`),
       apiClient.get<TimelineEvent[]>(`/tasks/${taskId}/timeline`),
+      apiClient.get<Approval[]>("/approvals?status=pending"),
     ]);
     setTask(taskData);
     setTimeline(timelineData);
+    setApproval(approvals.find((item) => item.task_id === taskId) ?? null);
   }, [taskId]);
 
   useEffect(() => {
@@ -50,10 +62,11 @@ export default function TaskDetailPage() {
     };
   }, [user, load]);
 
-  async function resume() {
+  async function approve() {
+    if (!approval) return;
     setBusy(true);
     try {
-      await apiClient.post(`/tasks/${taskId}/resume`);
+      await apiClient.post(`/approvals/${approval.id}/approve`, { comment: "同意发送" });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "操作失败");
@@ -79,15 +92,24 @@ export default function TaskDetailPage() {
             <StatusBadge status={task.status} />
           </div>
 
-          {task.status === "WAITING_APPROVAL" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void resume()}
-              className="rounded bg-primary px-4 py-2 text-sm text-white disabled:opacity-60"
-            >
-              {busy ? "继续执行中…" : "批准并继续执行"}
-            </button>
+          {task.status === "WAITING_APPROVAL" && approval ? (
+            <div className="border border-line bg-panel p-4">
+              <div className="font-medium">待审批：{approval.action_type}</div>
+              <p className="mt-1 text-sm text-muted">{approval.reason}</p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void approve()}
+                  className="rounded bg-primary px-4 py-2 text-sm text-white disabled:opacity-60"
+                >
+                  {busy ? "提交中…" : "批准并继续执行"}
+                </button>
+                <Link href="/app/approvals" className="rounded border border-line px-4 py-2 text-sm">
+                  打开审批中心
+                </Link>
+              </div>
+            </div>
           ) : null}
 
           <div className="border border-line bg-panel p-4">
