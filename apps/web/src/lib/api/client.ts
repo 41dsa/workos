@@ -1,7 +1,8 @@
+import { getAccessToken } from "@/lib/api/auth";
 import { ApiClientError, type ApiResponse } from "@/lib/api/types";
 
 const DEFAULT_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8002/api/v1";
 
 export class ApiClient {
   constructor(private readonly baseUrl: string = DEFAULT_BASE_URL) {}
@@ -29,11 +30,13 @@ export class ApiClient {
   }
 
   private async request<T>(url: string, init: RequestInit): Promise<T> {
+    const token = getAccessToken();
     const response = await fetch(`${this.baseUrl}${url}`, {
       ...init,
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(init.headers ?? {}),
       },
     });

@@ -16,6 +16,7 @@ from infrastructure.db.models.knowledge import KnowledgeSpaceModel
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
 from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
 from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
+from infrastructure.db.models.task import TaskExecutionModel, TaskModel, ToolCallModel
 from infrastructure.db.models.tool import ToolModel, ToolVersionModel
 
 __all__ = [
@@ -39,4 +40,7 @@ __all__ = [
     "AgentSkillModel",
     "AgentToolModel",
     "AgentKnowledgeSpaceModel",
+    "TaskModel",
+    "TaskExecutionModel",
+    "ToolCallModel",
 ]

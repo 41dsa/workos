@@ -1,0 +1,312 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from time import perf_counter
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from adapters.enterprise.mock_tools import execute_mock_tool
+from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError, WorkOSError
+from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
+from infrastructure.db.models.agent import AgentModel
+from infrastructure.db.repositories.task_repository import TaskRepository
+from services.planner.plan_builder import build_execution_plan, plan_to_dict
+
+
+class TaskEngine:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._repo = TaskRepository(session)
+
+    def create_task(
+        self,
+        *,
+        title: str,
+        user_id: UUID,
+        agent_id: UUID | None = None,
+        description: str | None = None,
+        risk_level: str | None = None,
+        input_data: dict | None = None,
+        auto_start: bool = True,
+    ) -> Task:
+        if agent_id is not None and self._session.get(AgentModel, agent_id) is None:
+            raise NotFoundError("Agent 不存在")
+
+        task = self._repo.create_task(
+            title=title,
+            user_id=user_id,
+            agent_id=agent_id,
+            description=description,
+            risk_level=risk_level,
+            input_data=input_data,
+        )
+        self._session.flush()
+        if auto_start:
+            task = self.start_task(task.id)
+        else:
+            self._session.commit()
+        return task
+
+    def get_task(self, task_id: UUID) -> Task:
+        task = self._repo.get_task(task_id)
+        if task is None:
+            raise NotFoundError("Task 不存在")
+        return task
+
+    def list_tasks(self, *, user_id: UUID | None = None) -> list[Task]:
+        return self._repo.list_tasks(user_id=user_id)
+
+    def start_task(self, task_id: UUID) -> Task:
+        model = self._require_task_model(task_id)
+        if model.status not in {TaskStatus.CREATED, TaskStatus.QUEUED, TaskStatus.RETRYING}:
+            raise ValidationFailedError(f"任务状态 {model.status} 不可启动")
+
+        agent_code = None
+        if model.agent_id is not None:
+            agent = self._session.get(AgentModel, model.agent_id)
+            agent_code = agent.code if agent else None
+
+        plan = build_execution_plan(
+            task_id=str(model.id),
+            agent_code=agent_code,
+            input_data=model.input or {},
+        )
+        plan.status = "running"
+        plan_dict = plan_to_dict(plan)
+
+        model.status = TaskStatus.QUEUED
+        model.started_at = model.started_at or datetime.now(UTC)
+        model.current_step = "queued"
+        self._session.flush()
+
+        attempt = self._repo.next_attempt(model.id)
+        execution = self._repo.create_execution(
+            task_id=model.id,
+            attempt=attempt,
+            status=TaskStatus.RUNNING,
+            plan=plan_dict,
+            context={"agent_code": agent_code, "input": model.input or {}},
+        )
+
+        model.status = TaskStatus.RUNNING
+        model.current_step = plan.steps[0].id if plan.steps else None
+        self._session.flush()
+
+        return self._run_execution(task_id=model.id, execution_id=execution.id)
+
+    def pause_task(self, task_id: UUID) -> Task:
+        model = self._require_task_model(task_id)
+        if model.status not in {TaskStatus.RUNNING, TaskStatus.WAITING_APPROVAL}:
+            raise ValidationFailedError(f"任务状态 {model.status} 不可暂停")
+        model.status = TaskStatus.PAUSED
+        model.current_step = "paused"
+        self._session.commit()
+        return self.get_task(task_id)
+
+    def resume_task(self, task_id: UUID) -> Task:
+        model = self._require_task_model(task_id)
+        if model.status == TaskStatus.WAITING_APPROVAL:
+            # Stage 5 will gate this with Approval; Stage 4 allows explicit resume after wait.
+            return self._continue_from_waiting(task_id)
+        if model.status != TaskStatus.PAUSED:
+            raise ValidationFailedError(f"任务状态 {model.status} 不可恢复")
+
+        execution = self._repo.get_latest_execution_model(task_id)
+        if execution is None:
+            raise WorkOSError("EXECUTION_MISSING", "缺少执行记录", status_code=409)
+        model.status = TaskStatus.RUNNING
+        self._session.flush()
+        return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
+
+    def cancel_task(self, task_id: UUID) -> Task:
+        model = self._require_task_model(task_id)
+        if model.status in TERMINAL_STATUSES:
+            raise ValidationFailedError(f"任务状态 {model.status} 不可取消")
+        model.status = TaskStatus.CANCELLED
+        model.completed_at = datetime.now(UTC)
+        model.current_step = "cancelled"
+        execution = self._repo.get_latest_execution_model(task_id)
+        if execution is not None and execution.status not in TERMINAL_STATUSES:
+            execution.status = TaskStatus.CANCELLED
+            execution.completed_at = datetime.now(UTC)
+        self._session.commit()
+        return self.get_task(task_id)
+
+    def retry_task(self, task_id: UUID) -> Task:
+        model = self._require_task_model(task_id)
+        if model.status not in {TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.COMPLETED}:
+            raise ValidationFailedError(f"任务状态 {model.status} 不可重试")
+        model.status = TaskStatus.RETRYING
+        model.completed_at = None
+        model.output = None
+        model.current_step = "retrying"
+        self._session.flush()
+        return self.start_task(task_id)
+
+    def list_executions(self, task_id: UUID):
+        self._require_task_model(task_id)
+        return self._repo.list_executions(task_id)
+
+    def timeline(self, task_id: UUID) -> list[dict]:
+        self._require_task_model(task_id)
+        execution = self._repo.get_latest_execution_model(task_id)
+        events: list[dict] = []
+        if execution and execution.plan:
+            for step in execution.plan.get("steps", []):
+                events.append(
+                    {
+                        "kind": "plan_step",
+                        "step_id": step.get("id"),
+                        "title": step.get("title"),
+                        "type": step.get("type"),
+                        "status": step.get("status"),
+                        "risk_level": step.get("riskLevel"),
+                        "tool_code": step.get("toolCode"),
+                        "output": step.get("output"),
+                    }
+                )
+        for call in self._repo.list_tool_calls(task_id):
+            events.append(
+                {
+                    "kind": "tool_call",
+                    "id": str(call.id),
+                    "step_id": call.step_id,
+                    "tool_code": call.tool_code,
+                    "status": call.status,
+                    "duration_ms": call.duration_ms,
+                    "output": call.output,
+                    "error": call.error,
+                }
+            )
+        return events
+
+    def _continue_from_waiting(self, task_id: UUID) -> Task:
+        execution = self._repo.get_latest_execution_model(task_id)
+        if execution is None:
+            raise WorkOSError("EXECUTION_MISSING", "缺少执行记录", status_code=409)
+        model = self._require_task_model(task_id)
+        context = dict(execution.context or {})
+        context["approval_granted"] = True
+        execution.context = context
+        model.status = TaskStatus.RUNNING
+        self._session.flush()
+        return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
+
+    def _run_execution(self, *, task_id: UUID, execution_id: UUID, resume: bool = False) -> Task:
+        model = self._require_task_model(task_id)
+        execution = self._repo.get_execution(execution_id)
+        if execution is None:
+            raise WorkOSError("EXECUTION_MISSING", "缺少执行记录", status_code=409)
+
+        plan = execution.plan or {"steps": []}
+        steps = plan.get("steps", [])
+        context = dict(execution.context or {})
+
+        try:
+            for step in steps:
+                if resume and step.get("status") in {"completed", "skipped"}:
+                    continue
+                if model.status == TaskStatus.PAUSED:
+                    break
+
+                step["status"] = "running"
+                model.current_step = step.get("id")
+                execution.plan = plan
+                self._session.flush()
+
+                risk_level = step.get("riskLevel")
+                if risk_level == "R4" and not context.get("approval_granted"):
+                    step["status"] = "waiting"
+                    model.status = TaskStatus.WAITING_APPROVAL
+                    model.risk_level = "R4"
+                    model.current_step = step.get("id")
+                    execution.status = TaskStatus.WAITING_APPROVAL
+                    execution.plan = plan
+                    execution.context = context
+                    self._session.commit()
+                    return self.get_task(task_id)
+
+                output = self._execute_step(step=step, context=context, task_id=task_id, execution_id=execution_id)
+                step["status"] = "completed"
+                step["output"] = output
+                context[step["id"]] = output
+                execution.plan = plan
+                execution.context = context
+                self._session.flush()
+
+            if model.status == TaskStatus.PAUSED:
+                execution.plan = plan
+                execution.context = context
+                self._session.commit()
+                return self.get_task(task_id)
+
+            model.status = TaskStatus.COMPLETED
+            model.completed_at = datetime.now(UTC)
+            model.current_step = "completed"
+            model.output = {
+                "summary": "Task completed",
+                "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                "context": context,
+            }
+            execution.status = TaskStatus.COMPLETED
+            execution.result = model.output
+            execution.completed_at = datetime.now(UTC)
+            plan["status"] = "completed"
+            execution.plan = plan
+            self._session.commit()
+            return self.get_task(task_id)
+        except Exception as exc:  # noqa: BLE001 - convert to task failure state
+            model.status = TaskStatus.FAILED
+            model.completed_at = datetime.now(UTC)
+            model.current_step = "failed"
+            execution.status = TaskStatus.FAILED
+            execution.error = {"message": str(exc), "type": type(exc).__name__}
+            execution.completed_at = datetime.now(UTC)
+            self._session.commit()
+            raise WorkOSError("TASK_FAILED", str(exc), status_code=500) from exc
+
+    def _execute_step(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        task_id: UUID,
+        execution_id: UUID,
+    ) -> dict:
+        step_type = step.get("type")
+        tool_code = step.get("toolCode")
+        started = datetime.now(UTC)
+        timer = perf_counter()
+
+        if step_type == "tool" and tool_code:
+            output = execute_mock_tool(tool_code, {"context": context})
+            duration_ms = int((perf_counter() - timer) * 1000)
+            self._repo.add_tool_call(
+                task_id=task_id,
+                execution_id=execution_id,
+                step_id=step.get("id"),
+                tool_code=tool_code,
+                status="success",
+                input_data={"context_keys": list(context.keys())},
+                output=output,
+                duration_ms=duration_ms,
+                started_at=started,
+                completed_at=datetime.now(UTC),
+            )
+            return output
+
+        if step_type == "skill":
+            return {
+                "skill": step.get("title"),
+                "status": "completed",
+                "recommendation": "可报价" if "报价" in str(step.get("title")) else "已完成",
+            }
+
+        return {"reasoning": step.get("title"), "status": "completed"}
+
+    def _require_task_model(self, task_id: UUID):
+        model = self._repo.get_task_model(task_id)
+        if model is None:
+            raise NotFoundError("Task 不存在")
+        return model

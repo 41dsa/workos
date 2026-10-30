@@ -2,11 +2,13 @@
 
 from scripts.seed_agent_platform import seed as seed_agent_platform
 from scripts.seed_identity import seed as seed_identity
+from scripts.seed_tasks import seed as seed_tasks
 
 
 def main() -> None:
     seed_identity()
     seed_agent_platform()
+    seed_tasks()
 
 
 if __name__ == "__main__":

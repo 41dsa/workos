@@ -33,7 +33,10 @@ Status: Done
 
 ## Stage 4 — Task Engine, Execution Engine
 
-Status: Pending
+Status: Done
+
+- 落地 tasks/task_executions/tool_calls；TaskEngine 状态机；Planner（询盘 7 步）；Mock Tools；pause/resume/cancel/retry/timeline API；Seed ≥20 任务；迁移 `20261031_0003`。
+- 验收：ACME 询盘执行至 WAITING_APPROVAL，resume 后 COMPLETED；timeline 含 ToolCall；集成测通过。
 
 ## Stage 5 — Policy, Risk, Approval
 

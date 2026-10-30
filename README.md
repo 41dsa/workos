@@ -36,14 +36,18 @@ uv run python -m scripts.seed
 
 ```bash
 uv sync
-uv run uvicorn apps.api.app.main:app --reload --port 8000
+uv run uvicorn apps.api.app.main:app --reload --port 8002
 ```
 
-- Health: `http://localhost:8000/api/v1/health`
+> 注意：本机若已有其他服务占用 `8000`，WorkOS API 默认使用 **8002**。
+
+- Health: `http://localhost:8002/api/v1/health`
 - Login: `POST /api/v1/auth/login`（种子用户 `allen` / `WorkOS@2026`）
 - Me: `GET /api/v1/auth/me`（Bearer Token）
 - Agents: `GET /api/v1/agents`（需登录；含 Sales/Finance 等 9 个种子 Agent）
 - Skills / Tools: `GET /api/v1/skills`、`GET /api/v1/tools`
+- Tasks: `POST /api/v1/tasks`（Sales 询盘会跑到 `WAITING_APPROVAL`，`POST .../resume` 继续完成）
+
 
 ### Web
 
