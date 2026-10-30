@@ -3,10 +3,70 @@
 import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
-import { StatusBadge } from "@/components/common/status-badge";
+import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { EnterpriseEvent, EventSubscription, Workflow } from "@/lib/api/types-domain";
+
+const EVENT_TYPE_LABEL: Record<string, string> = {
+  "erp.supplier.delayed": "ERP 供应商延期",
+};
+
+const SOURCE_LABEL: Record<string, string> = {
+  "mock-erp": "模拟 ERP",
+  "mock-crm": "模拟 CRM",
+  "mock-oa": "模拟 OA",
+};
+
+const TRIGGER_LABEL: Record<string, string> = {
+  event: "事件触发",
+  manual: "手动触发",
+  schedule: "定时触发",
+};
+
+const SUBJECT_LABEL: Record<string, string> = {
+  supplier: "供应商",
+  customer: "客户",
+  order: "订单",
+  product: "产品",
+};
+
+const DISPATCH_ACTION_LABEL: Record<string, string> = {
+  workflow_run: "启动工作流",
+  agent_task: "创建 Agent 任务",
+  noop: "无匹配动作",
+};
+
+function EventPayloadSummary({ payload }: { payload: Record<string, unknown> }) {
+  const [openRaw, setOpenRaw] = useState(false);
+  const lines: string[] = [];
+  if (payload.supplier) lines.push(`供应商：${String(payload.supplier)}`);
+  if (payload.delay_days != null) lines.push(`延期：${String(payload.delay_days)} 天`);
+  if (payload.product) lines.push(`产品：${String(payload.product)}`);
+  if (payload.reason) lines.push(`原因：${String(payload.reason)}`);
+  if (Array.isArray(payload.impacted_orders) && payload.impacted_orders.length) {
+    lines.push(`影响订单：${payload.impacted_orders.map(String).join("、")}`);
+  }
+  if (!lines.length) lines.push("暂无业务摘要");
+
+  return (
+    <div className="mt-3 space-y-2">
+      <ul className="space-y-1 text-sm text-ink">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <button type="button" className="text-xs text-primary" onClick={() => setOpenRaw((v) => !v)}>
+        {openRaw ? "收起原始数据" : "查看原始数据（调试）"}
+      </button>
+      {openRaw ? (
+        <pre className="max-h-48 overflow-auto rounded border border-line bg-white p-2 text-xs text-muted">
+          {JSON.stringify(payload, null, 2)}
+        </pre>
+      ) : null}
+    </div>
+  );
+}
 
 export default function AutomationPage() {
   const { user, loading, refresh } = useAuthSession();
@@ -59,13 +119,15 @@ export default function AutomationPage() {
           delay_days: 7,
           impacted_orders: ["SO-10291"],
           reason: "原料到货延期",
+          product: "X100",
         },
         dispatch: true,
       });
       const dispatch = result.dispatches[0];
       setMessage(
         dispatch
-          ? `事件已分发：${dispatch.action} ${dispatch.workflow_run_id ?? ""} (${dispatch.status ?? ""})`
+          ? `事件已分发：${DISPATCH_ACTION_LABEL[dispatch.action] || dispatch.action}` +
+              (dispatch.status ? `（${formatStatusLabel(dispatch.status)}）` : "")
           : "事件已发布",
       );
       await load();
@@ -93,7 +155,7 @@ export default function AutomationPage() {
         <div>
           <h1 className="text-2xl font-semibold text-ink">自动化</h1>
           <p className="mt-1 text-sm text-muted">
-            Event → Subscription → Workflow → Agent Task（Demo：Supplier A 延期）。
+            事件 → 订阅 → 工作流 → Agent 任务（演示：Supplier A 延期）。
           </p>
         </div>
         <button
@@ -117,7 +179,7 @@ export default function AutomationPage() {
                 <div>
                   <div className="font-semibold text-ink">{item.name}</div>
                   <div className="mt-1 text-xs text-muted">
-                    {item.code} · {item.trigger_type}
+                    触发方式：{TRIGGER_LABEL[item.trigger_type] || item.trigger_type}
                   </div>
                 </div>
                 <StatusBadge status={item.status} />
@@ -134,9 +196,12 @@ export default function AutomationPage() {
           {subscriptions.map((item) => (
             <div key={item.id} className="border border-line bg-panel p-4">
               <div className="font-semibold text-ink">{item.name}</div>
-              <div className="mt-2 text-xs text-muted">
-                {item.event_type} · source={item.source_filter || "*"} ·{" "}
-                {item.enabled ? "enabled" : "disabled"}
+              <div className="mt-2 space-y-1 text-xs text-muted">
+                <div>事件：{EVENT_TYPE_LABEL[item.event_type] || item.event_type}</div>
+                <div>
+                  来源：{SOURCE_LABEL[item.source_filter || ""] || item.source_filter || "全部"}
+                </div>
+                <div>状态：{item.enabled ? "已启用" : "已停用"}</div>
               </div>
             </div>
           ))}
@@ -149,17 +214,21 @@ export default function AutomationPage() {
           {events.slice(0, 8).map((item) => (
             <div key={item.id} className="border border-line bg-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="font-semibold text-ink">{item.type}</div>
+                <div className="font-semibold text-ink">
+                  {EVENT_TYPE_LABEL[item.type] || item.type}
+                </div>
                 <StatusBadge status={item.status} />
               </div>
               <div className="mt-1 text-xs text-muted">
-                {item.source} · {item.subject_type}/{item.subject_id}
+                来源 {SOURCE_LABEL[item.source] || item.source}
+                {item.subject_type
+                  ? ` · ${SUBJECT_LABEL[item.subject_type] || item.subject_type} ${item.subject_id || ""}`
+                  : ""}
               </div>
-              <pre className="mt-3 overflow-auto text-xs text-muted">
-                {JSON.stringify(item.payload, null, 2)}
-              </pre>
+              <EventPayloadSummary payload={item.payload || {}} />
             </div>
           ))}
+          {!events.length ? <p className="text-sm text-muted">暂无事件</p> : null}
         </div>
       </section>
     </div>

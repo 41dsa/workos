@@ -21,20 +21,21 @@ SCM_AGENT_ID = agent_seed.AGENT_DEFS[2]["id"]
 def seed() -> None:
     session = SessionLocal()
     try:
-        if session.get(WorkflowModel, WORKFLOW_SUPPLIER_RISK_ID) is None:
+        existing_workflow = session.get(WorkflowModel, WORKFLOW_SUPPLIER_RISK_ID)
+        if existing_workflow is None:
             session.add(
                 WorkflowModel(
                     id=WORKFLOW_SUPPLIER_RISK_ID,
                     name="供应链延期风险处置",
                     code="supplier-delay-risk",
-                    description="ERP 供应商延期事件 → SCM Agent 研判 → 通知采购",
+                    description="ERP 供应商延期事件 → 供应链 Agent 研判 → 通知采购",
                     trigger_type="event",
                     trigger_config={"event_type": "erp.supplier.delayed"},
                     definition={
                         "steps": [
                             {
                                 "id": "step_1",
-                                "title": "SCM 风险研判",
+                                "title": "供应链风险研判",
                                 "type": "agent_task",
                                 "agent_code": "scm-agent",
                                 "task_title": "处理供应商延期风险",
@@ -54,6 +55,9 @@ def seed() -> None:
                 )
             )
             session.flush()
+        else:
+            existing_workflow.description = "ERP 供应商延期事件 → 供应链 Agent 研判 → 通知采购"
+            existing_workflow.name = "供应链延期风险处置"
 
         if session.get(EventSubscriptionModel, SUBSCRIPTION_SUPPLIER_DELAY_ID) is None:
             session.add(
