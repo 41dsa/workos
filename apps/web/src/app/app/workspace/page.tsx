@@ -9,6 +9,7 @@ import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { ObservabilityMetrics, Task } from "@/lib/api/types-domain";
+import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
 
 type Approval = {
   id: string;
@@ -16,6 +17,7 @@ type Approval = {
   action_type: string;
   risk_level: string;
   status: string;
+  proposed_action?: Record<string, unknown> | null;
 };
 
 export default function WorkspacePage() {
@@ -118,9 +120,9 @@ export default function WorkspacePage() {
           href="/app/approvals"
           items={approvals.slice(0, 6).map((item) => ({
             id: item.id,
-            title: item.action_type,
+            title: formatApprovalActionTitle(item.action_type, item.proposed_action),
             meta: `风险 ${item.risk_level}`,
-            status: item.status,
+            status: item.status === "pending" ? "WAITING_APPROVAL" : item.status,
             href: `/app/approvals/${item.id}`,
           }))}
         />
@@ -137,9 +139,9 @@ export default function WorkspacePage() {
             })),
             ...approvals.slice(0, 3).map((item) => ({
               id: `approval-${item.id}`,
-              title: item.action_type,
+              title: formatApprovalActionTitle(item.action_type, item.proposed_action),
               meta: `审批风险 ${item.risk_level}`,
-              status: item.status,
+              status: item.status === "pending" ? "WAITING_APPROVAL" : item.status,
               href: `/app/approvals/${item.id}`,
             })),
           ]}
