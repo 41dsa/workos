@@ -81,6 +81,45 @@ class AgentPlatformService:
         self._session.commit()
         return agent
 
+    def update_agent(
+        self,
+        agent_id: UUID,
+        updates: dict,
+        *,
+        actor_id: UUID | None = None,
+    ) -> Agent:
+        before = self.get_agent(agent_id)
+        try:
+            agent = self._repo.update_agent(agent_id, updates, mark_draft=True)
+        except KeyError as exc:
+            raise NotFoundError("Agent 不存在") from exc
+
+        from services.audit_service.service import AuditService
+
+        AuditService(self._session).write(
+            actor_type="user",
+            actor_id=actor_id,
+            action="agent.updated",
+            resource_type="agent",
+            resource_id=agent.id,
+            before_data={
+                "name": before.name,
+                "goal": before.goal,
+                "risk_level": before.risk_level,
+                "runtime_id": str(before.runtime_id) if before.runtime_id else None,
+                "status": before.status,
+            },
+            after_data={
+                "name": agent.name,
+                "goal": agent.goal,
+                "risk_level": agent.risk_level,
+                "runtime_id": str(agent.runtime_id) if agent.runtime_id else None,
+                "status": agent.status,
+            },
+        )
+        self._session.commit()
+        return agent
+
     def publish_agent(self, agent_id: UUID) -> Agent:
         try:
             agent = self._repo.publish_agent(agent_id)

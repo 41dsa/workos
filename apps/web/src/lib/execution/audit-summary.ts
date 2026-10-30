@@ -13,6 +13,7 @@ const ACTION_LABEL: Record<string, string> = {
   "integration.sync": "同步企业集成",
   "integration.test": "测试企业连接",
   "agent.published": "发布 Agent",
+  "agent.updated": "更新 Agent",
   "agent.paused": "暂停 Agent",
   "task.completed": "任务完成",
   "task.failed": "任务失败",

@@ -82,3 +82,18 @@ class AgentCreateRequest(BaseModel):
     skill_ids: list[UUID] = []
     tool_ids: list[UUID] = []
     knowledge_space_ids: list[UUID] = []
+
+
+class AgentUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    goal: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    role: str | None = None
+    department_id: UUID | None = None
+    runtime_id: UUID | None = None
+    risk_level: str | None = None
+    system_prompt: str | None = None
+    model_id: UUID | None = None
+    skill_ids: list[UUID] | None = None
+    tool_ids: list[UUID] | None = None
+    knowledge_space_ids: list[UUID] | None = None

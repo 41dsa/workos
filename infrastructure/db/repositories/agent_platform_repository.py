@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from domain.agent.entities import Agent, AgentVersion
@@ -247,6 +247,85 @@ class AgentPlatformRepository:
         created = self.get_agent(agent.id)
         assert created is not None
         return created
+
+    def update_agent(
+        self,
+        agent_id: UUID,
+        updates: dict,
+        *,
+        mark_draft: bool = True,
+    ) -> Agent:
+        model = self._session.get(AgentModel, agent_id)
+        if model is None:
+            raise KeyError(agent_id)
+
+        if "name" in updates:
+            model.name = updates["name"]
+        if "goal" in updates:
+            model.goal = updates["goal"]
+        if "description" in updates:
+            model.description = updates["description"]
+        if "role" in updates:
+            model.role = updates["role"]
+        if "department_id" in updates:
+            model.department_id = updates["department_id"]
+        if "runtime_id" in updates:
+            model.runtime_id = updates["runtime_id"]
+        if "risk_level" in updates:
+            model.risk_level = updates["risk_level"]
+        if mark_draft and model.status == "published":
+            model.status = "draft"
+
+        current_version = next(
+            (version for version in model.versions if version.version == model.current_version),
+            None,
+        )
+        if current_version is not None:
+            if "system_prompt" in updates:
+                current_version.system_prompt = updates["system_prompt"]
+            if "model_id" in updates:
+                current_version.model_id = updates["model_id"]
+            if mark_draft:
+                current_version.status = "draft"
+
+        if "skill_ids" in updates:
+            skill_ids = updates["skill_ids"] or []
+            self._session.execute(
+                delete(AgentSkillModel).where(AgentSkillModel.agent_id == agent_id)
+            )
+            for skill_id in skill_ids:
+                self._session.add(
+                    AgentSkillModel(id=uuid4(), agent_id=agent_id, skill_id=skill_id)
+                )
+
+        if "tool_ids" in updates:
+            tool_ids = updates["tool_ids"] or []
+            self._session.execute(
+                delete(AgentToolModel).where(AgentToolModel.agent_id == agent_id)
+            )
+            for tool_id in tool_ids:
+                self._session.add(AgentToolModel(id=uuid4(), agent_id=agent_id, tool_id=tool_id))
+
+        if "knowledge_space_ids" in updates:
+            knowledge_space_ids = updates["knowledge_space_ids"] or []
+            self._session.execute(
+                delete(AgentKnowledgeSpaceModel).where(
+                    AgentKnowledgeSpaceModel.agent_id == agent_id
+                )
+            )
+            for knowledge_space_id in knowledge_space_ids:
+                self._session.add(
+                    AgentKnowledgeSpaceModel(
+                        id=uuid4(),
+                        agent_id=agent_id,
+                        knowledge_space_id=knowledge_space_id,
+                    )
+                )
+
+        self._session.flush()
+        agent = self.get_agent(agent_id)
+        assert agent is not None
+        return agent
 
     def publish_agent(self, agent_id: UUID) -> Agent:
         model = self._session.get(AgentModel, agent_id)

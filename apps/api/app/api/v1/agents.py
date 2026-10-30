@@ -2,8 +2,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from apps.api.app.api.v1.schemas.agent_platform import AgentCreateRequest, AgentOut
+from apps.api.app.api.v1.schemas.agent_platform import (
+    AgentCreateRequest,
+    AgentOut,
+    AgentUpdateRequest,
+)
 from apps.api.app.application.agent_platform_service import AgentPlatformService
+from apps.api.app.common.exceptions import ValidationFailedError
 from apps.api.app.common.response import success_response
 from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
 
@@ -70,6 +75,28 @@ def get_agent(
     identity_service.require_permission(current_user, "agent", "read")
     service = AgentPlatformService(session)
     agent = service.get_agent(agent_id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )
+
+
+@router.put("/{agent_id}")
+def update_agent(
+    agent_id: UUID,
+    payload: AgentUpdateRequest,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "write")
+    service = AgentPlatformService(session)
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise ValidationFailedError("未提供可更新字段")
+    agent = service.update_agent(agent_id, updates, actor_id=current_user.id)
     data = AgentOut.model_validate(agent, from_attributes=True)
     return success_response(
         data.model_dump(mode="json"),

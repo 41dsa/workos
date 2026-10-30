@@ -13,7 +13,32 @@ export type Agent = {
   skill_ids: string[];
   tool_ids: string[];
   knowledge_space_ids?: string[];
-  versions?: Array<{ id: string; version: number; status: string }>;
+  versions?: Array<{
+    id: string;
+    version: number;
+    status: string;
+    system_prompt?: string | null;
+    model_id?: string | null;
+  }>;
+};
+
+export type Skill = {
+  id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  risk_level: string;
+  status: string;
+};
+
+export type Tool = {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  description?: string | null;
+  risk_level: string;
+  enabled: boolean;
 };
 
 export type Task = {

@@ -73,3 +73,39 @@ def test_list_skills_and_tools(client: TestClient, auth_headers: dict[str, str])
     tool_codes = {item["code"] for item in tools.json()["data"]}
     assert "inquire-quote" in skill_codes
     assert "CRM.sendMessage" in tool_codes
+
+
+def test_update_agent_marks_draft_and_publish(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    agents = client.get("/api/v1/agents", headers=auth_headers).json()["data"]
+    sales = next(agent for agent in agents if agent["code"] == "sales-agent")
+    original_goal = sales["goal"]
+    new_goal = f"{original_goal} · Studio 可编辑"
+
+    updated = client.put(
+        f"/api/v1/agents/{sales['id']}",
+        headers=auth_headers,
+        json={"goal": new_goal, "risk_level": "R4"},
+    )
+    assert updated.status_code == 200
+    body = updated.json()["data"]
+    assert body["goal"] == new_goal
+    assert body["risk_level"] == "R4"
+    assert body["status"] == "draft"
+
+    published = client.post(
+        f"/api/v1/agents/{sales['id']}/publish",
+        headers=auth_headers,
+    )
+    assert published.status_code == 200
+    assert published.json()["data"]["status"] == "published"
+
+    # restore seed-like goal for other demos
+    restore = client.put(
+        f"/api/v1/agents/{sales['id']}",
+        headers=auth_headers,
+        json={"goal": original_goal},
+    )
+    assert restore.status_code == 200
+    client.post(f"/api/v1/agents/{sales['id']}/publish", headers=auth_headers)
