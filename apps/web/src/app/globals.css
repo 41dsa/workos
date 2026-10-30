@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: #f5f7fb;
+  --panel: #ffffff;
+  --line: #e7eaf0;
+  --ink: #182230;
+  --muted: #718096;
+  --primary: #315efb;
+  --primary-soft: #eef3ff;
+  --sidebar: #101828;
+  --surface: #f7f8fa;
+  --success: #17845b;
+  --warning: #b26a00;
+  --danger: #c63d3d;
+}
+
+body {
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: "IBM Plex Sans", "Source Han Sans SC", "Noto Sans SC", sans-serif;
+}

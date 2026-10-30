@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Enterprise AI WorkOS · Interactive Prototype</title>
+<style>
+:root{--bg:#f5f7fb;--panel:#fff;--line:#e7eaf0;--text:#182230;--muted:#718096;--primary:#315efb;--primary2:#eef3ff;--success:#17845b;--warning:#b26a00;--danger:#c63d3d;--sidebar:#101828}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+button,input,select{font:inherit}button{cursor:pointer}.app{display:flex;height:100vh;overflow:hidden}.sidebar{width:244px;background:var(--sidebar);color:#d0d5dd;padding:18px 12px;flex:none}.brand{padding:8px 10px 22px;color:#fff;font-weight:700;font-size:18px}.brand small{display:block;color:#98a2b3;font-weight:400;font-size:11px;margin-top:5px}.nav{display:grid;gap:4px}.nav button{border:0;background:transparent;color:#cbd5e1;text-align:left;padding:10px 12px;border-radius:8px}.nav button:hover,.nav button.active{background:#1d2939;color:#fff}.section{font-size:10px;color:#667085;padding:15px 12px 5px;text-transform:uppercase;letter-spacing:.08em}.main{flex:1;min-width:0;display:flex;flex-direction:column}.top{height:62px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 22px;gap:15px}.search{flex:1;max-width:560px;background:#f7f8fa;border:1px solid var(--line);padding:9px 13px;border-radius:9px}.top .user{margin-left:auto}.content{padding:24px;overflow:auto}.page{display:none}.page.active{display:block}.title{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}.title h1{margin:0;font-size:24px}.title p{margin:7px 0 0;color:var(--muted);font-size:13px}.btn{border:1px solid var(--line);background:#fff;padding:9px 13px;border-radius:8px}.btn.primary{background:var(--primary);color:#fff;border-color:var(--primary)}.btn.danger{color:var(--danger)}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.metric .label{color:var(--muted);font-size:12px}.metric .num{font-size:26px;font-weight:700;margin:8px 0}.metric .trend{font-size:11px;color:var(--success)}.grid2{display:grid;grid-template-columns:1.3fr .7fr;gap:16px;margin-top:16px}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}.panel h3{font-size:14px;margin:0 0 14px}.task{border:1px solid var(--line);padding:13px;border-radius:9px;margin-bottom:9px;display:flex;justify-content:space-between;gap:10px}.task strong{font-size:13px}.task small{display:block;color:var(--muted);margin-top:5px}.badge{display:inline-flex;padding:4px 7px;border-radius:99px;font-size:10px;white-space:nowrap;background:#f2f4f7;color:#475467}.badge.success{background:#ecfdf3;color:var(--success)}.badge.warning{background:#fffaeb;color:var(--warning)}.badge.danger{background:#fef3f2;color:var(--danger)}.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:12px}.table th{color:var(--muted);font-weight:500}.agentgrid,.integrationgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.agentcard{transition:.15s}.agentcard:hover{transform:translateY(-2px);box-shadow:0 8px 24px #10182812}.agenthead{display:flex;gap:11px;align-items:center}.avatar{width:38px;height:38px;border-radius:10px;background:var(--primary2);display:grid;place-items:center;color:var(--primary);font-weight:700}.agentcard p{color:var(--muted);font-size:12px;line-height:1.6}.meta{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.progress{height:6px;background:#eef2f6;border-radius:99px;overflow:hidden}.progress i{display:block;height:100%;background:var(--primary)}.filters{display:flex;gap:8px;margin-bottom:14px}.filters input,.filters select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}.timeline{border-left:2px solid #dbe3ff;margin-left:8px;padding-left:18px}.step{position:relative;margin:0 0 16px}.step:before{content:"";position:absolute;left:-25px;top:3px;width:8px;height:8px;border-radius:50%;background:var(--primary)}.step strong{font-size:12px}.step p{font-size:11px;color:var(--muted);margin:4px 0}.drawer{position:fixed;right:0;top:0;height:100vh;width:480px;background:#fff;box-shadow:-12px 0 35px #10182822;transform:translateX(100%);transition:.22s;z-index:20;overflow:auto}.drawer.open{transform:translateX(0)}.drawerhead{padding:18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}.drawerbody{padding:18px}.overlay{display:none;position:fixed;inset:0;background:#10182855;z-index:19}.overlay.show{display:block}.modal{display:none;position:fixed;inset:0;z-index:30;place-items:center}.modal.show{display:grid}.modalbox{width:520px;background:#fff;border-radius:14px;padding:20px;box-shadow:0 20px 60px #10182833}.modalbox h2{margin-top:0}.textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:9px;padding:10px;resize:vertical}.copilot{background:linear-gradient(135deg,#eef3ff,#fff);border:1px solid #dbe3ff;border-radius:14px;padding:18px;margin-bottom:16px}.copilot textarea{width:100%;border:0;background:transparent;outline:0;resize:none;font-size:16px}.result{margin-top:12px;background:#fff;border:1px solid var(--line);padding:13px;border-radius:10px;display:none}.result.show{display:block}.kpi{font-size:11px;color:var(--muted)}.empty{padding:40px;text-align:center;color:var(--muted)}@media(max-width:1000px){.sidebar{width:190px}.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.agentgrid,.integrationgrid{grid-template-columns:1fr 1fr}}@media(max-width:720px){.sidebar{display:none}.content{padding:14px}.cards{grid-template-columns:1fr 1fr}.agentgrid{grid-template-columns:1fr}.drawer{width:100%}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand">Enterprise AI WorkOS<small>AI Agent · Work Automation · Context</small></div>
+  <div class="nav">
+    <div class="section">工作空间</div>
+    <button class="active" data-page="workspace">⌂ 工作台</button>
+    <button data-page="copilot">✦ AI Copilot</button>
+    <button data-page="tasks">✓ 我的任务</button>
+    <button data-page="approvals">◉ 审批中心 <span class="badge warning">4</span></button>
+    <div class="section">AI 员工</div>
+    <button data-page="agents">◈ AI 员工</button>
+    <button data-page="studio">⚙ Agent Studio</button>
+    <div class="section">企业能力</div>
+    <button data-page="knowledge">▤ 企业知识</button>
+    <button data-page="business">▦ 业务中心</button>
+    <button data-page="automation">⇄ 自动化</button>
+    <button data-page="integrations">⊞ 企业连接</button>
+    <div class="section">治理</div>
+    <button data-page="observability">⌁ 监控与Trace</button>
+    <button data-page="governance">◇ AI治理</button>
+  </div>
+</aside>
+
+<main class="main">
+<header class="top">
+  <input class="search" id="globalSearch" placeholder="搜索 Agent、任务、客户、订单、知识……"/>
+  <button class="btn" onclick="toast('没有新的系统通知')">通知</button>
+  <span class="user">Allen · 管理员</span>
+</header>
+
+<div class="content">
+<section id="workspace" class="page active">
+ <div class="title"><div><h1>AI 工作台</h1><p>今天，让 AI 帮你完成真正的企业工作。</p></div><button class="btn primary" onclick="go('copilot')">开始一项工作</button></div>
+ <div class="copilot">
+   <textarea id="copilotInput" placeholder="告诉 AI 你要完成什么，例如：分析最近30天客户投诉最多的产品，并生成改善建议……"></textarea>
+   <div style="display:flex;justify-content:flex-end"><button class="btn primary" onclick="runCopilot()">让 AI 执行</button></div>
+   <div id="copilotResult" class="result"></div>
+ </div>
+ <div class="cards">
+  <div class="card metric"><div class="label">AI 今日完成</div><div class="num">28</div><div class="trend">↑ 18% vs 昨日</div></div>
+  <div class="card metric"><div class="label">待人工审批</div><div class="num">4</div><div class="trend">其中 1 个高风险</div></div>
+  <div class="card metric"><div class="label">执行中</div><div class="num">6</div><div class="trend">平均 42 秒</div></div>
+  <div class="card metric"><div class="label">节省人工</div><div class="num">18.6h</div><div class="trend">本周累计 96.4h</div></div>
+ </div>
+ <div class="grid2">
+  <div class="panel"><h3>正在执行</h3>
+   <div class="task" onclick="openTask('客户 ACME 询盘自动处理')"><div><strong>客户 ACME 询盘自动处理</strong><small>Sales Agent · 查询库存 → 生成报价</small></div><span class="badge">RUNNING</span></div>
+   <div class="task" onclick="openTask('供应商延期风险分析')"><div><strong>供应商延期风险分析</strong><small>SCM Agent · 风险评估</small></div><span class="badge warning">WAITING</span></div>
+   <div class="task"><div><strong>招聘候选人匹配</strong><small>HR Agent · 24份简历</small></div><span class="badge">RUNNING</span></div>
+  </div>
+  <div class="panel"><h3>需要你处理</h3>
+   <div class="task" onclick="openApproval()"><div><strong>向 ACME 发送报价</strong><small>Sales Agent · R4 外部发送</small></div><span class="badge danger">审批</span></div>
+   <div class="task"><div><strong>退款 ¥8,500</strong><small>Customer Service Agent · R5</small></div><span class="badge danger">审批</span></div>
+  </div>
+ </div>
+</section>
+
+<section id="copilot" class="page">
+ <div class="title"><div><h1>AI Copilot</h1><p>企业统一自然语言工作入口。</p></div></div>
+ <div class="panel"><h3>开始一项工作</h3><textarea id="copilotInput2" class="textarea" placeholder="例如：找出华东区域最近一个月投诉最多的10个产品，并分析原因。"></textarea><br/><br/><button class="btn primary" onclick="runCopilot2()">执行任务</button><div id="copilotResult2" class="result"></div></div>
+ <div class="grid2"><div class="panel"><h3>最近会话</h3><div class="task"><div><strong>分析客户流失原因</strong><small>Customer Service Agent · 2小时前</small></div><span class="badge success">完成</span></div><div class="task"><div><strong>生成季度GTM计划</strong><small>GTM Agent · 昨天</small></div><span class="badge success">完成</span></div></div><div class="panel"><h3>当前 Context</h3><div class="meta"><span class="badge">当前用户：Allen</span><span class="badge">销售部</span><span class="badge">华东区</span></div><p class="kpi">系统会根据身份、组织、权限、业务对象、知识和实时数据动态组装 Context。</p></div></div>
+</section>
+
+<section id="tasks" class="page">
+ <div class="title"><div><h1>我的任务</h1><p>所有由 AI 发起或参与的企业工作。</p></div></div>
+ <div class="filters"><input placeholder="搜索任务" oninput="filterRows(this.value,'taskTable')"/><select><option>全部状态</option><option>执行中</option><option>审批中</option><option>已完成</option><option>失败</option></select></div>
+ <div class="panel"><table class="table" id="taskTable"><thead><tr><th>任务</th><th>Agent</th><th>状态</th><th>风险</th><th>耗时</th><th>操作</th></tr></thead><tbody>
+ <tr><td>客户 ACME 询盘自动处理</td><td>Sales Agent</td><td><span class="badge">RUNNING</span></td><td>R3</td><td>42s</td><td><button class="btn" onclick="openTask('客户 ACME 询盘自动处理')">查看</button></td></tr>
+ <tr><td>供应商延期风险分析</td><td>SCM Agent</td><td><span class="badge warning">WAITING</span></td><td>R3</td><td>1m 12s</td><td><button class="btn" onclick="openTask('供应商延期风险分析')">查看</button></td></tr>
+ <tr><td>招聘候选人匹配</td><td>HR Agent</td><td><span class="badge success">COMPLETED</span></td><td>R1</td><td>2m 06s</td><td><button class="btn" onclick="openTask('招聘候选人匹配')">查看</button></td></tr>
+ <tr><td>退款 ¥8,500</td><td>Customer Service Agent</td><td><span class="badge danger">APPROVAL</span></td><td>R5</td><td>28s</td><td><button class="btn" onclick="openApproval()">审批</button></td></tr>
+ </tbody></table></div>
+</section>
+
+<section id="approvals" class="page">
+ <div class="title"><div><h1>审批中心</h1><p>高风险 AI 行为的人机协同控制台。</p></div></div>
+ <div class="panel"><table class="table"><thead><tr><th>动作</th><th>Agent</th><th>风险</th><th>影响</th><th>时间</th><th>操作</th></tr></thead><tbody>
+ <tr><td>向 ACME 发送报价</td><td>Sales Agent</td><td><span class="badge danger">R4</span></td><td>外部客户</td><td>2分钟前</td><td><button class="btn primary" onclick="openApproval()">查看并审批</button></td></tr>
+ <tr><td>退款 ¥8,500</td><td>Customer Service Agent</td><td><span class="badge danger">R5</span></td><td>财务</td><td>8分钟前</td><td><button class="btn primary" onclick="openApproval()">查看并审批</button></td></tr>
+ <tr><td>修改订单交付日期</td><td>SCM Agent</td><td><span class="badge warning">R3</span></td><td>订单 #SO-10291</td><td>21分钟前</td><td><button class="btn" onclick="openApproval()">查看</button></td></tr>
+ </tbody></table></div>
+</section>
+
+<section id="agents" class="page">
+ <div class="title"><div><h1>AI 员工</h1><p>长期存在、拥有职责和权限的企业数字员工。</p></div><button class="btn primary" onclick="go('studio')">创建 Agent</button></div>
+ <div class="agentgrid">
+  <div class="card agentcard" onclick="openAgent('Sales Agent')"><div class="agenthead"><div class="avatar">S</div><div><strong>Sales Agent</strong><small class="kpi">销售数字员工</small></div></div><p>负责客户询盘、产品匹配、报价辅助和 CRM 跟进。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">Dify</span><span class="badge">6 Skills</span></div><div class="kpi">成功率 96.8%</div><div class="progress"><i style="width:96.8%"></i></div></div>
+  <div class="card agentcard" onclick="openAgent('Customer Service Agent')"><div class="agenthead"><div class="avatar">C</div><div><strong>Customer Service Agent</strong><small class="kpi">客服数字员工</small></div></div><p>处理售前、售后、投诉、工单和退款建议。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">LangGraph</span><span class="badge">9 Skills</span></div><div class="kpi">成功率 94.2%</div><div class="progress"><i style="width:94.2%"></i></div></div>
+  <div class="card agentcard" onclick="openAgent('SCM Agent')"><div class="agenthead"><div class="avatar">S</div><div><strong>SCM Agent</strong><small class="kpi">供应链数字员工</small></div></div><p>监控供应商、订单、库存和物流异常。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">n8n</span><span class="badge">8 Skills</span></div><div class="kpi">风险识别准确率 91.5%</div><div class="progress"><i style="width:91.5%"></i></div></div>
+  <div class="card agentcard" onclick="openAgent('HR Agent')"><div class="agenthead"><div class="avatar">H</div><div><strong>HR Agent</strong><small class="kpi">招聘数字员工</small></div></div><p>简历解析、候选人匹配、面试安排和招聘分析。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">Dify</span><span class="badge">7 Skills</span></div><div class="kpi">成功率 97.1%</div><div class="progress"><i style="width:97.1%"></i></div></div>
+  <div class="card agentcard" onclick="openAgent('GTM Agent')"><div class="agenthead"><div class="avatar">G</div><div><strong>GTM Agent</strong><small class="kpi">市场数字员工</small></div></div><p>竞品分析、Campaign、内容和市场策略。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">Coze</span><span class="badge">10 Skills</span></div><div class="kpi">成功率 95.6%</div><div class="progress"><i style="width:95.6%"></i></div></div>
+  <div class="card agentcard" onclick="openAgent('IPD Agent')"><div class="agenthead"><div class="avatar">P</div><div><strong>IPD Agent</strong><small class="kpi">项目数字员工</small></div></div><p>项目风险、里程碑、资源冲突和项目汇报。</p><div class="meta"><span class="badge success">运行中</span><span class="badge">LangGraph</span><span class="badge">8 Skills</span></div><div class="kpi">成功率 93.9%</div><div class="progress"><i style="width:93.9%"></i></div></div>
+ </div>
+</section>
+
+<section id="studio" class="page">
+ <div class="title"><div><h1>Agent Studio</h1><p>配置 Agent 的职责、模型、Context、Skills、Tools、权限与策略。</p></div><button class="btn primary" onclick="toast('已创建新的 Agent 草稿')">＋ 新建 Agent</button></div>
+ <div class="panel">
+  <div class="filters"><button class="btn primary">基本信息</button><button class="btn">目标与职责</button><button class="btn">模型与Runtime</button><button class="btn">Knowledge</button><button class="btn">Skills</button><button class="btn">Tools</button><button class="btn">权限</button><button class="btn">风险策略</button><button class="btn">触发器</button></div>
+  <div class="grid2"><div><label class="kpi">Agent名称</label><input class="search" style="max-width:none;width:100%;margin:6px 0 14px" value="Sales Agent"/><label class="kpi">职责描述</label><textarea class="textarea">负责企业客户询盘、产品匹配、报价辅助、CRM跟进和销售数据分析。</textarea></div><div class="card"><h3>当前配置</h3><div class="meta"><span class="badge">Runtime：Dify</span><span class="badge">Model：企业主模型</span><span class="badge">6 Skills</span><span class="badge">12 Tools</span><span class="badge warning">最高风险 R4</span></div><button class="btn primary" onclick="toast('Agent配置已保存')">保存配置</button></div></div>
+ </div>
+</section>
+
+<section id="knowledge" class="page">
+ <div class="title"><div><h1>企业知识</h1><p>文档、结构化数据、业务对象、企业关系和实时上下文统一管理。</p></div><button class="btn primary" onclick="toast('上传入口已打开')">上传知识</button></div>
+ <div class="cards"><div class="card metric"><div class="label">知识空间</div><div class="num">18</div></div><div class="card metric"><div class="label">文档</div><div class="num">12,842</div></div><div class="card metric"><div class="label">企业实体</div><div class="num">38,204</div></div><div class="card metric"><div class="label">今日更新</div><div class="num">326</div></div></div>
+ <div class="panel" style="margin-top:16px"><table class="table"><thead><tr><th>知识空间</th><th>来源</th><th>内容</th><th>同步</th><th>权限</th></tr></thead><tbody><tr><td>产品知识库</td><td>ERP + 文档</td><td>4,892</td><td><span class="badge success">正常</span></td><td>销售/客服</td></tr><tr><td>客户服务知识</td><td>CRM + FAQ</td><td>2,341</td><td><span class="badge success">正常</span></td><td>客服</td></tr><tr><td>供应链知识</td><td>SCM + 合同</td><td>3,102</td><td><span class="badge warning">部分延迟</span></td><td>采购/供应链</td></tr></tbody></table></div>
+</section>
+
+<section id="business" class="page">
+ <div class="title"><div><h1>业务中心</h1><p>统一查看企业 Business Objects。</p></div></div>
+ <div class="cards"><div class="card metric"><div class="label">客户</div><div class="num">8,421</div></div><div class="card metric"><div class="label">订单</div><div class="num">32,810</div></div><div class="card metric"><div class="label">供应商</div><div class="num">612</div></div><div class="card metric"><div class="label">项目</div><div class="num">286</div></div></div>
+ <div class="panel" style="margin-top:16px"><h3>最近业务对象</h3><table class="table"><thead><tr><th>对象</th><th>类型</th><th>来源系统</th><th>负责人</th><th>更新时间</th></tr></thead><tbody><tr><td>ACME Corporation</td><td>Customer</td><td>CRM</td><td>Allen</td><td>2分钟前</td></tr><tr><td>SO-10291</td><td>Order</td><td>ERP</td><td>销售部</td><td>5分钟前</td></tr><tr><td>Supplier A</td><td>Supplier</td><td>SCM</td><td>采购部</td><td>12分钟前</td></tr></tbody></table></div>
+</section>
+
+<section id="automation" class="page">
+ <div class="title"><div><h1>自动化</h1><p>Workflow解决确定性流程，Event驱动主动式AI。</p></div><button class="btn primary" onclick="toast('新建自动化流程')">＋ 新建</button></div>
+ <div class="agentgrid"><div class="card"><h3>客户询盘自动处理</h3><p class="kpi">Webhook → Sales Agent → CRM → ERP → Approval</p><span class="badge success">启用</span></div><div class="card"><h3>供应商延期预警</h3><p class="kpi">ERP Event → SCM Agent → 风险评估 → 通知</p><span class="badge success">启用</span></div><div class="card"><h3>招聘简历自动筛选</h3><p class="kpi">HR Event → HR Agent → 匹配 → 面试任务</p><span class="badge success">启用</span></div></div>
+</section>
+
+<section id="integrations" class="page">
+ <div class="title"><div><h1>企业连接</h1><p>统一管理 ERP、CRM、OA、数据库、AI Runtime 与 MCP。</p></div><button class="btn primary" onclick="toast('连接器市场已打开')">＋ 添加连接</button></div>
+ <div class="integrationgrid">
+  <div class="card"><h3>钉钉</h3><p class="kpi">OA · 组织 · 消息 · 审批</p><span class="badge success">已连接</span></div>
+  <div class="card"><h3>企业 CRM</h3><p class="kpi">Customer · Opportunity · Activity</p><span class="badge success">已连接</span></div>
+  <div class="card"><h3>ERP</h3><p class="kpi">Order · Product · Inventory · Finance</p><span class="badge success">已连接</span></div>
+  <div class="card"><h3>Dify Runtime</h3><p class="kpi">Agentic Workflow · RAG · Agent</p><span class="badge success">已连接</span></div>
+  <div class="card"><h3>Coze Runtime</h3><p class="kpi">Agent Application</p><span class="badge success">已连接</span></div>
+  <div class="card"><h3>n8n Runtime</h3><p class="kpi">Workflow Automation</p><span class="badge success">已连接</span></div>
+ </div>
+</section>
+
+<section id="observability" class="page">
+ <div class="title"><div><h1>监控与 Trace</h1><p>每一次 Agent 执行都必须可解释、可追踪、可审计。</p></div></div>
+ <div class="cards"><div class="card metric"><div class="label">今日执行</div><div class="num">1,842</div></div><div class="card metric"><div class="label">成功率</div><div class="num">96.4%</div></div><div class="card metric"><div class="label">平均延迟</div><div class="num">4.8s</div></div><div class="card metric"><div class="label">AI成本</div><div class="num">¥386</div></div></div>
+ <div class="panel" style="margin-top:16px"><table class="table"><thead><tr><th>Trace</th><th>Agent</th><th>Task</th><th>耗时</th><th>Token</th><th>状态</th><th></th></tr></thead><tbody><tr><td>tr_9f83a</td><td>Sales Agent</td><td>ACME询盘</td><td>4.2s</td><td>4,821</td><td><span class="badge success">成功</span></td><td><button class="btn" onclick="openTrace()">查看</button></td></tr><tr><td>tr_7ab21</td><td>SCM Agent</td><td>延期风险</td><td>8.9s</td><td>8,102</td><td><span class="badge warning">审批</span></td><td><button class="btn" onclick="openTrace()">查看</button></td></tr></tbody></table></div>
+</section>
+
+<section id="governance" class="page">
+ <div class="title"><div><h1>AI 治理</h1><p>统一管理权限、风险、模型、工具、审批和审计。</p></div></div>
+ <div class="agentgrid">
+  <div class="card"><h3>Risk Policy</h3><p class="kpi">R0-R5风险分级，R4/R5默认人工审批。</p><button class="btn" onclick="toast('打开 Risk Policy')">管理</button></div>
+  <div class="card"><h3>Permission</h3><p class="kpi">RBAC + ABAC + Business Object Data Permission。</p><button class="btn" onclick="toast('打开 Permission')">管理</button></div>
+  <div class="card"><h3>Audit Log</h3><p class="kpi">记录用户、Agent、Tool、数据和最终业务动作。</p><button class="btn" onclick="toast('打开 Audit Log')">查看</button></div>
+  <div class="card"><h3>Model Policy</h3><p class="kpi">模型可用范围、成本上限、数据级别。</p><button class="btn" onclick="toast('打开 Model Policy')">管理</button></div>
+  <div class="card"><h3>Tool Policy</h3><p class="kpi">Tool权限、风险等级、超时、重试。</p><button class="btn" onclick="toast('打开 Tool Policy')">管理</button></div>
+  <div class="card"><h3>Approval Policy</h3><p class="kpi">按动作、金额、数据级别、对象设置审批。</p><button class="btn" onclick="toast('打开 Approval Policy')">管理</button></div>
+ </div>
+</section>
+</div>
+</main>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer"><div class="drawerhead"><strong id="drawerTitle">执行详情</strong><button class="btn" onclick="closeDrawer()">关闭</button></div><div class="drawerbody" id="drawerBody"></div></aside>
+
+<div class="modal" id="approvalModal"><div class="modalbox"><h2>AI动作审批</h2><p><strong>向 ACME 发送报价</strong></p><div class="meta"><span class="badge danger">R4 · 外部发送</span><span class="badge">Sales Agent</span></div><p class="kpi">AI建议：向客户发送 X100 产品 500 台报价，金额 ¥128,000，预计交付 15 天。</p><div class="panel"><h3>执行计划</h3><div class="timeline"><div class="step"><strong>✓ 查询客户</strong><p>CRM · ACME Corporation</p></div><div class="step"><strong>✓ 查询产品与库存</strong><p>ERP · X100 · 库存 1,240</p></div><div class="step"><strong>✓ 生成报价</strong><p>AI生成报价单</p></div><div class="step"><strong>→ 对外发送</strong><p>当前等待人工批准</p></div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn" onclick="closeApproval()">拒绝</button><button class="btn" onclick="toast('已修改为人工接管');closeApproval()">人工接管</button><button class="btn primary" onclick="toast('审批通过，任务继续执行');closeApproval()">批准执行</button></div></div></div>
+
+<div id="toast" style="position:fixed;right:20px;bottom:20px;background:#101828;color:#fff;padding:11px 15px;border-radius:9px;display:none;z-index:50;font-size:12px"></div>
+
+<script>
+const pages=[...document.querySelectorAll('.page')];
+function go(id){document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));pages.forEach(p=>p.classList.toggle('active',p.id===id));document.querySelector('.content').scrollTop=0}
+document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(window.__t);window.__t=setTimeout(()=>t.style.display='none',2200)}
+function runCopilot(){const input=document.getElementById('copilotInput').value.trim()||'分析最近30天客户投诉最多的产品，并生成改善建议';const r=document.getElementById('copilotResult');r.innerHTML=`<strong>任务已创建</strong><div class="timeline" style="margin-top:12px"><div class="step"><strong>✓ Agent Router</strong><p>已选择 Customer Service Agent · 置信度 0.96</p></div><div class="step"><strong>✓ Planner</strong><p>拆分为 6 个执行步骤</p></div><div class="step"><strong>✓ Context</strong><p>客户、订单、工单、产品知识已加载</p></div><div class="step"><strong>→ 执行中</strong><p>${input}</p></div></div>`;r.classList.add('show');toast('AI任务已开始执行')}
+function runCopilot2(){document.getElementById('copilotInput').value=document.getElementById('copilotInput2').value;go('workspace');runCopilot()}
+function openDrawer(title,body){document.getElementById('drawerTitle').textContent=title;document.getElementById('drawerBody').innerHTML=body;document.getElementById('drawer').classList.add('open');document.getElementById('overlay').classList.add('show')}
+function closeDrawer(){document.getElementById('drawer').classList.remove('open');document.getElementById('overlay').classList.remove('show')}
+function openTask(title){openDrawer(title,`<div class="meta"><span class="badge">Task</span><span class="badge warning">RUNNING</span><span class="badge">R3</span></div><h3>Execution Timeline</h3><div class="timeline"><div class="step"><strong>✓ Agent Router</strong><p>Sales Agent</p></div><div class="step"><strong>✓ Planner</strong><p>5个执行节点</p></div><div class="step"><strong>✓ 查询客户</strong><p>CRM · ACME Corporation</p></div><div class="step"><strong>✓ 查询库存</strong><p>ERP · X100 · 1,240件</p></div><div class="step"><strong>→ 生成报价</strong><p>等待风险检查</p></div></div><hr/><p class="kpi">Execution ID：exec_8d31 · Token：4,821 · Cost：¥0.38</p>`)}
+function openAgent(title){openDrawer(title,`<div class="meta"><span class="badge success">运行中</span><span class="badge">Runtime：Dify</span></div><h3>Agent能力</h3><div class="meta"><span class="badge">Customer Retrieval</span><span class="badge">Product Retrieval</span><span class="badge">Quote Generation</span><span class="badge">CRM Update</span><span class="badge">Approval</span></div><h3>权限</h3><p class="kpi">Customer: Read · Product: Read · Order: Read/Write · External Message: Approval Required</p><button class="btn primary" onclick="go('studio');closeDrawer()">进入 Agent Studio</button>`)}
+function openApproval(){document.getElementById('approvalModal').classList.add('show')}
+function closeApproval(){document.getElementById('approvalModal').classList.remove('show')}
+function openTrace(){openDrawer('Trace · tr_9f83a',`<h3>完整执行链路</h3><div class="timeline"><div class="step"><strong>Agent Router</strong><p>23ms · Sales Agent</p></div><div class="step"><strong>Planner</strong><p>1.2s · 5 nodes</p></div><div class="step"><strong>Knowledge Retrieval</strong><p>320ms · 8 sources</p></div><div class="step"><strong>LLM</strong><p>2.1s · 4,821 tokens</p></div><div class="step"><strong>Tool Call</strong><p>ERP.getInventory · 418ms</p></div><div class="step"><strong>Risk Check</strong><p>R4 · Approval required</p></div></div><p class="kpi">Total latency 4.2s · Cost ¥0.38</p>`)}
+function filterRows(q,id){const rows=document.querySelectorAll('#'+id+' tbody tr');q=q.toLowerCase();rows.forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q)?'':'none')}
+document.getElementById('globalSearch').addEventListener('input',e=>{if(e.target.value.trim())toast('搜索：'+e.target.value)})
+</script>
+</body>
+</html>

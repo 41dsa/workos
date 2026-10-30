@@ -1,0 +1,66 @@
+---
+description: Enterprise AI WorkOS 13-stage implementation plan and progress log
+alwaysApply: true
+---
+
+# Enterprise AI WorkOS — Implementation Plan
+
+> 分阶段实现，不删减最终架构。Schema 已确认纳入完整补齐表。
+> 裁决：`domain/` + `services/` snake_case；文档目录 `docs/`；TaskQueue+Celery；pgvector 主路径 + RAGFlow 可选；MockRuntime 先跑通；前端完整路由；Seed = 规范 8 Agents + Finance。
+>
+> **任务记录强制要求**：每次编码完成后，必须在仓库根目录 `任务开发/` 下新增一篇 Markdown，记录本次完成任务、交付物与验收结果。目录不存在则创建。命名：`YYYYMMDD-HHmm-主题.md`。
+
+## Stage 1 — 项目基础工程、环境配置、公共组件
+
+Status: Done
+
+- 建立 monorepo（apps/domain/services/adapters/infrastructure/packages）、docs/ 迁入、docker-compose、FastAPI 统一响应与 Request ID、Next.js AppLayout/路由占位、ApiClient、健康检查与单测。
+- 验收：`GET /api/v1/health` 返回标准信封；`apps/web` build 通过；`pytest tests/unit/test_health.py` 通过。
+
+## Stage 2 — Identity, Organization, Permission
+
+Status: Pending
+
+## Stage 3 — Agent, Skill, Tool
+
+Status: Pending
+
+## Stage 4 — Task Engine, Execution Engine
+
+Status: Pending
+
+## Stage 5 — Policy, Risk, Approval
+
+Status: Pending
+
+## Stage 6 — Runtime Gateway, Dify/Coze/n8n/LangGraph Adapter
+
+Status: Pending
+
+## Stage 7 — Context Fabric, Knowledge
+
+Status: Pending
+
+## Stage 8 — Business Object, Integration
+
+Status: Pending
+
+## Stage 9 — Workflow, Event Engine
+
+Status: Pending
+
+## Stage 10 — Observability, Audit
+
+Status: Pending
+
+## Stage 11 — 前端完整页面和交互
+
+Status: Pending
+
+## Stage 12 — Mock ERP/CRM/OA、端到端业务演示
+
+Status: Pending
+
+## Stage 13 — 自动化测试、部署和文档
+
+Status: Pending
