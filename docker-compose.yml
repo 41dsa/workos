@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector image keeps Stage 7 semantic search path available; embeddings also stored as JSONB for portability.
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: workos
       POSTGRES_PASSWORD: workos

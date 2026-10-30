@@ -228,6 +228,9 @@ class TaskEngine:
         plan = execution.plan or {"steps": []}
         steps = plan.get("steps", [])
         context = dict(execution.context or {})
+        agent = self._session.get(AgentModel, model.agent_id) if model.agent_id else None
+        runtime_id = agent.runtime_id if agent else None
+        agent_code = agent.code if agent else None
 
         try:
             for step in steps:
@@ -278,7 +281,14 @@ class TaskEngine:
                     self._session.commit()
                     return self.get_task(task_id)
 
-                output = self._execute_step(step=step, context=context, task_id=task_id, execution_id=execution_id)
+                output = self._execute_step(
+                    step=step,
+                    context=context,
+                    task_id=task_id,
+                    execution_id=execution_id,
+                    runtime_id=runtime_id,
+                    agent_code=agent_code,
+                )
                 step["status"] = "completed"
                 step["output"] = output
                 context[step["id"]] = output
@@ -324,6 +334,8 @@ class TaskEngine:
         context: dict,
         task_id: UUID,
         execution_id: UUID,
+        runtime_id: UUID | None = None,
+        agent_code: str | None = None,
     ) -> dict:
         step_type = step.get("type")
         tool_code = step.get("toolCode")
@@ -352,6 +364,63 @@ class TaskEngine:
                 "skill": step.get("title"),
                 "status": "completed",
                 "recommendation": "可报价" if "报价" in str(step.get("title")) else "已完成",
+            }
+
+        if step_type == "retrieval":
+            from services.knowledge_service.service import KnowledgeService
+
+            knowledge = KnowledgeService(self._session)
+            query = str(
+                (context.get("input") or {}).get("query")
+                or (context.get("input") or {}).get("question")
+                or step.get("title")
+                or ""
+            )
+            hits: list[dict] = []
+            for space in knowledge.list_spaces():
+                for hit in knowledge.search(space.id, query=query, limit=3, mode="hybrid"):
+                    hits.append(
+                        {
+                            "space_id": str(space.id),
+                            "space_name": space.name,
+                            "document_name": hit.document_name,
+                            "content": hit.content,
+                            "score": hit.score,
+                            "method": hit.method,
+                        }
+                    )
+            hits.sort(key=lambda item: item["score"], reverse=True)
+            return {
+                "retrieval": step.get("title"),
+                "status": "completed",
+                "query": query,
+                "hits": hits[:5],
+            }
+
+        if step_type == "reasoning" and runtime_id is not None:
+            from services.runtime_gateway.gateway import RuntimeGateway
+
+            result = RuntimeGateway(self._session).execute_sync(
+                runtime_id,
+                input_data={
+                    "query": step.get("title"),
+                    "text": step.get("title"),
+                    "step_id": step.get("id"),
+                    "task_input": context.get("input") or {},
+                },
+                context={
+                    "agent_code": agent_code,
+                    "step_type": step_type,
+                    "context_keys": list(context.keys()),
+                },
+            )
+            return {
+                "reasoning": step.get("title"),
+                "status": result.status,
+                "provider": result.provider,
+                "runtime": result.output,
+                "error": result.error,
+                "duration_ms": result.duration_ms,
             }
 
         return {"reasoning": step.get("title"), "status": "completed"}

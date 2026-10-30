@@ -27,6 +27,10 @@ DEPT_OPS_ID = identity_seed.DEPT_OPS_ID
 RUNTIME_MOCK_ID = uuid.UUID("55555555-5555-5555-5555-555555555501")
 MODEL_MOCK_ID = uuid.UUID("55555555-5555-5555-5555-555555555502")
 KNOWLEDGE_PRODUCT_ID = uuid.UUID("55555555-5555-5555-5555-555555555503")
+RUNTIME_DIFY_ID = uuid.UUID("55555555-5555-5555-5555-555555555511")
+RUNTIME_COZE_ID = uuid.UUID("55555555-5555-5555-5555-555555555512")
+RUNTIME_N8N_ID = uuid.UUID("55555555-5555-5555-5555-555555555513")
+RUNTIME_LANGGRAPH_ID = uuid.UUID("55555555-5555-5555-5555-555555555514")
 
 TOOL_IDS = {
     "CRM.getCustomer": uuid.UUID("66666666-6666-6666-6666-666666666601"),
@@ -211,6 +215,54 @@ def seed() -> None:
                     status="active",
                 )
             )
+
+        for runtime_id, name, code, provider, endpoint, capabilities in [
+            (
+                RUNTIME_DIFY_ID,
+                "Dify Runtime",
+                "dify-runtime",
+                "dify",
+                None,
+                ["agent", "workflow", "rag"],
+            ),
+            (
+                RUNTIME_COZE_ID,
+                "Coze Runtime",
+                "coze-runtime",
+                "coze",
+                None,
+                ["agent", "bot"],
+            ),
+            (
+                RUNTIME_N8N_ID,
+                "n8n Runtime",
+                "n8n-runtime",
+                "n8n",
+                None,
+                ["workflow", "integration"],
+            ),
+            (
+                RUNTIME_LANGGRAPH_ID,
+                "LangGraph Runtime",
+                "langgraph-runtime",
+                "langgraph",
+                None,
+                ["agent", "stateful", "hitl"],
+            ),
+        ]:
+            if session.get(RuntimeModel, runtime_id) is None:
+                session.add(
+                    RuntimeModel(
+                        id=runtime_id,
+                        name=name,
+                        code=code,
+                        provider=provider,
+                        endpoint=endpoint,
+                        auth_config={},
+                        capabilities=capabilities,
+                        status="disconnected",
+                    )
+                )
 
         if session.get(ModelRegistryModel, MODEL_MOCK_ID) is None:
             session.add(

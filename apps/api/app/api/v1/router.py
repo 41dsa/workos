@@ -5,7 +5,9 @@ from apps.api.app.api.v1 import (
     approvals,
     auth,
     health,
+    knowledge,
     organizations,
+    runtimes,
     skills,
     tasks,
     tools,
@@ -22,3 +24,5 @@ api_router.include_router(skills.router)
 api_router.include_router(tools.router)
 api_router.include_router(tasks.router)
 api_router.include_router(approvals.router)
+api_router.include_router(runtimes.router)
+api_router.include_router(knowledge.router)

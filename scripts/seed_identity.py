@@ -83,6 +83,9 @@ PERMISSIONS = [
     ("task", "write"),
     ("approval", "read"),
     ("approval", "decide"),
+    ("knowledge", "read"),
+    ("knowledge", "write"),
+    ("knowledge", "admin"),
 ]
 
 
@@ -98,6 +101,8 @@ ROLE_PERMISSION_MAP = {
         "task:write",
         "approval:read",
         "approval:decide",
+        "knowledge:read",
+        "knowledge:write",
     ],
     "employee": [
         "organization:read",
@@ -105,6 +110,7 @@ ROLE_PERMISSION_MAP = {
         "task:read",
         "task:write",
         "approval:read",
+        "knowledge:read",
     ],
     "auditor": [
         "user:read",
@@ -114,6 +120,7 @@ ROLE_PERMISSION_MAP = {
         "agent:read",
         "task:read",
         "approval:read",
+        "knowledge:read",
     ],
     "ai_operator": [
         "organization:read",
@@ -122,6 +129,8 @@ ROLE_PERMISSION_MAP = {
         "task:read",
         "task:write",
         "approval:read",
+        "knowledge:read",
+        "knowledge:write",
     ],
 }
 

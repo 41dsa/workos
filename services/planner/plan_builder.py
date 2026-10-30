@@ -78,6 +78,24 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 risk_level="R3",
             ),
         ]
+    elif agent_code == "knowledge-agent":
+        steps = [
+            PlanStep(id="step_1", title="理解问题", type="reasoning", risk_level="R0"),
+            PlanStep(
+                id="step_2",
+                title="混合检索知识",
+                type="retrieval",
+                dependencies=["step_1"],
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_3",
+                title="生成带出处的回答",
+                type="skill",
+                dependencies=["step_2"],
+                risk_level="R2",
+            ),
+        ]
     else:
         steps = [
             PlanStep(id="step_1", title="理解请求", type="reasoning", risk_level="R0"),

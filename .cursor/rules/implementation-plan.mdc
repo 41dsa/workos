@@ -47,11 +47,17 @@ Status: Done
 
 ## Stage 6 — Runtime Gateway, Dify/Coze/n8n/LangGraph Adapter
 
-Status: Pending
+Status: Done
+
+- 落地 RuntimeAdapter Protocol；Mock / Custom / Dify / Coze / n8n / LangGraph Adapter；`RuntimeGateway` 统一入口；`GET/POST /runtimes`（list/get/health/execute）；TaskEngine reasoning/retrieval 可选经 Gateway；Seed 5 Runtimes；前端 `/app/runtimes`。
+- 验收：`test_runtime_gateway` + `test_runtime_api` 通过；Mock health/execute 成功；询盘回归仍过。
 
 ## Stage 7 — Context Fabric, Knowledge
 
-Status: Pending
+Status: Done
+
+- 落地 documents / document_chunks / memories；KnowledgeService（入库、切分、确定性 embedding、hybrid search）；ContextService（User∩Agent 权限过滤）；Knowledge/Context API；Seed 售后/报价文档；TaskEngine retrieval；前端 `/app/knowledge`；迁移 `20261031_0005`；compose 切换 `pgvector/pgvector:pg16`。
+- 验收：`test_knowledge_*` 通过；`POST /knowledge/{id}/search` 命中 X100 售后；`POST /context/build` 返回 knowledge hits。
 
 ## Stage 8 — Business Object, Integration
 

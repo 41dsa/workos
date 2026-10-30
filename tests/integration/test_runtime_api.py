@@ -1,0 +1,80 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql+psycopg://workos:workos@localhost:5433/workos",
+)
+
+
+def _db_available() -> bool:
+    try:
+        engine = create_engine(DATABASE_URL, connect_args={"connect_timeout": 3})
+        with engine.connect() as connection:
+            connection.execute(text("select 1"))
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _db_available(), reason="PostgreSQL unavailable")
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    from apps.api.app.main import app
+
+    return TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def auth_headers(client: TestClient) -> dict[str, str]:
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "allen", "password": "WorkOS@2026"},
+    )
+    assert login.status_code == 200
+    token = login.json()["data"]["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_list_runtimes_includes_mock_and_providers(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    response = client.get("/api/v1/runtimes", headers=auth_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    codes = {item["code"] for item in body["data"]}
+    assert "mock-runtime" in codes
+    assert "dify-runtime" in codes
+    assert "coze-runtime" in codes
+    assert "n8n-runtime" in codes
+    assert "langgraph-runtime" in codes
+
+
+def test_mock_runtime_health_and_execute(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    runtimes = client.get("/api/v1/runtimes", headers=auth_headers).json()["data"]
+    mock = next(item for item in runtimes if item["code"] == "mock-runtime")
+
+    health = client.post(f"/api/v1/runtimes/{mock['id']}/health", headers=auth_headers)
+    assert health.status_code == 200
+    assert health.json()["data"]["healthy"] is True
+
+    execute = client.post(
+        f"/api/v1/runtimes/{mock['id']}/execute",
+        headers=auth_headers,
+        json={
+            "input": {"query": "处理 ACME 询盘"},
+            "context": {"agent_code": "sales-agent"},
+        },
+    )
+    assert execute.status_code == 200
+    data = execute.json()["data"]
+    assert data["status"] == "success"
+    assert data["output"]["runtime"] == "mock"

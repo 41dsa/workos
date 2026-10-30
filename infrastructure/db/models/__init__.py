@@ -13,7 +13,12 @@ from infrastructure.db.models.identity import (
     UserModel,
     UserRoleModel,
 )
-from infrastructure.db.models.knowledge import KnowledgeSpaceModel
+from infrastructure.db.models.knowledge import (
+    DocumentChunkModel,
+    DocumentModel,
+    KnowledgeSpaceModel,
+    MemoryModel,
+)
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
 from infrastructure.db.models.policy import PolicyModel
 from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
@@ -32,6 +37,9 @@ __all__ = [
     "RuntimeModel",
     "ModelRegistryModel",
     "KnowledgeSpaceModel",
+    "DocumentModel",
+    "DocumentChunkModel",
+    "MemoryModel",
     "ToolModel",
     "ToolVersionModel",
     "SkillModel",

@@ -20,3 +20,34 @@ export type Task = {
   current_step?: string | null;
   created_at?: string | null;
 };
+
+export type Runtime = {
+  id: string;
+  name: string;
+  code: string;
+  provider: string;
+  endpoint?: string | null;
+  capabilities: string[];
+  status: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type KnowledgeSpace = {
+  id: string;
+  name: string;
+  description?: string | null;
+  visibility: string;
+  document_count: number;
+  created_at?: string | null;
+};
+
+export type SearchHit = {
+  document_id: string;
+  knowledge_space_id: string;
+  chunk_id: string;
+  content: string;
+  score: number;
+  method: string;
+  document_name?: string | null;
+};
