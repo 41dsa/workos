@@ -201,19 +201,19 @@ export default function TaskDetailPage() {
 
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("pause")}>
-              Pause
+              暂停
             </button>
             <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("resume")}>
-              Resume
+              继续
             </button>
             <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("retry")}>
-              Retry
+              重试
             </button>
             <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("cancel")}>
-              Cancel
+              取消
             </button>
             <Link href="/app/copilot" className="border border-line px-3 py-2 text-sm">
-              Human Takeover / Copilot
+              人工接管 / Copilot
             </Link>
           </div>
         </>
