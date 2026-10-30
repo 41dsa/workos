@@ -32,3 +32,23 @@ export function formatAgentName(agent: { code?: string | null; name?: string | n
   }
   return agent.name || agent.code || "未命名 Agent";
 }
+
+const BUSINESS_OBJECT_TYPE_LABEL: Record<string, string> = {
+  employee: "员工",
+  customer: "客户",
+  product: "产品",
+  order: "订单",
+  supplier: "供应商",
+  project: "项目",
+  contract: "合同",
+  ticket: "工单",
+  opportunity: "商机",
+  campaign: "营销活动",
+  invoice: "发票",
+  shipment: "发货单",
+};
+
+export function formatBusinessObjectType(objectType?: string | null): string {
+  if (!objectType) return "业务对象";
+  return BUSINESS_OBJECT_TYPE_LABEL[objectType] || objectType;
+}

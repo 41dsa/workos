@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
-import { StatusBadge } from "@/components/common/status-badge";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { BusinessObject } from "@/lib/api/types-domain";
+import { formatBusinessObjectType } from "@/lib/i18n/labels";
 
 const TABS = [
   { key: "customers", label: "客户" },
@@ -80,10 +80,13 @@ export default function BusinessPage() {
               <div>
                 <div className="font-semibold text-ink">{item.name || item.source_id}</div>
                 <div className="mt-1 text-xs text-muted">
-                  {item.object_type} · {item.source_system}/{item.source_id}
+                  {formatBusinessObjectType(item.object_type)} · {item.source_system}/
+                  {item.source_id}
                 </div>
               </div>
-              <StatusBadge status={item.object_type} />
+              <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-xs text-muted">
+                {formatBusinessObjectType(item.object_type)}
+              </span>
             </div>
             <pre className="mt-3 overflow-auto text-xs text-muted">
               {JSON.stringify(item.data, null, 2)}

@@ -10,7 +10,7 @@ import { useAuthSession } from "@/hooks/use-auth-session";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Task } from "@/lib/api/types-domain";
-import { formatAgentName } from "@/lib/i18n/labels";
+import { formatAgentName, formatBusinessObjectType } from "@/lib/i18n/labels";
 
 type ContextBuild = {
   knowledge: Array<{ space_name: string; hits: Array<{ content: string; score: number }> }>;
@@ -250,7 +250,7 @@ export default function CopilotPage() {
             <div className="mt-2 space-y-2 text-sm">
               {(context?.business_objects || []).map((item) => (
                 <div key={`${item.object_type}-${item.source_id}`} className="border border-line p-2">
-                  {item.object_type} · {item.name || item.source_id}
+                  {formatBusinessObjectType(item.object_type)} · {item.name || item.source_id}
                 </div>
               ))}
               {!context?.business_objects?.length ? (
