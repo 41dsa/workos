@@ -20,6 +20,10 @@ const TOOL_TITLE: Record<string, string> = {
   query_logistics: "查询物流",
   create_ticket: "创建工单",
   reply_customer: "回复客户",
+  draft_content: "生成内容草稿",
+  publish_content: "发布内容",
+  summarize_meeting: "生成会议纪要",
+  extract_action_items: "提取行动项",
 };
 
 const TIER_LABEL: Record<string, string> = {

@@ -219,6 +219,58 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 risk_level="R2",
             ),
         ]
+    elif agent_code == "content-agent":
+        # Phase 4: draft to PG (R2) → polish skill → publish (R4 approval).
+        steps = [
+            PlanStep(
+                id="step_1",
+                title="生成内容草稿",
+                type="tool",
+                tool_code="draft_content",
+                risk_level="R2",
+            ),
+            PlanStep(
+                id="step_2",
+                title="润色成稿摘要",
+                type="skill",
+                dependencies=["step_1"],
+                risk_level="R2",
+            ),
+            PlanStep(
+                id="step_3",
+                title="发布内容",
+                type="tool",
+                dependencies=["step_2"],
+                tool_code="publish_content",
+                risk_level="R4",
+            ),
+        ]
+    elif agent_code == "meeting-agent":
+        # Phase 5: summarize + action items to PG; R1/R2 auto, no forced approval.
+        steps = [
+            PlanStep(
+                id="step_1",
+                title="生成会议纪要",
+                type="tool",
+                tool_code="summarize_meeting",
+                risk_level="R2",
+            ),
+            PlanStep(
+                id="step_2",
+                title="提取行动项",
+                type="tool",
+                dependencies=["step_1"],
+                tool_code="extract_action_items",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_3",
+                title="整理纪要输出",
+                type="skill",
+                dependencies=["step_2"],
+                risk_level="R2",
+            ),
+        ]
     else:
         steps = [
             PlanStep(id="step_1", title="理解请求", type="reasoning", risk_level="R0"),

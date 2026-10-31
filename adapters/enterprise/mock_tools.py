@@ -21,26 +21,36 @@ def execute_mock_tool(
 
     from services.analytics.tools import TOOL_CODES as ANALYTICS_TOOL_CODES
     from services.analytics.tools import execute_analytics_tool
+    from services.content.tools import TOOL_CODES as CONTENT_TOOL_CODES
+    from services.content.tools import execute_content_tool
     from services.customer_service.tools import TOOL_CODES, execute_customer_service_tool
+    from services.meeting.tools import TOOL_CODES as MEETING_TOOL_CODES
+    from services.meeting.tools import execute_meeting_tool
     from services.research.tools import TOOL_CODES as RESEARCH_TOOL_CODES
     from services.research.tools import execute_research_tool
 
     merged_input = {**task_input, **{k: v for k, v in input_data.items() if k != "context"}}
+    ctx = context if isinstance(context, dict) else None
 
     if tool_code in TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
-        return execute_customer_service_tool(
-            tool_code,
-            merged_input,
-            session=session,
-            context=context if isinstance(context, dict) else None,
-        )
+        return execute_customer_service_tool(tool_code, merged_input, session=session, context=ctx)
 
     if tool_code in ANALYTICS_TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
         return execute_analytics_tool(tool_code, merged_input, session=session)
+
+    if tool_code in CONTENT_TOOL_CODES:
+        if session is None:
+            raise ValueError(f"Tool {tool_code} requires a database session")
+        return execute_content_tool(tool_code, merged_input, session=session, context=ctx)
+
+    if tool_code in MEETING_TOOL_CODES:
+        if session is None:
+            raise ValueError(f"Tool {tool_code} requires a database session")
+        return execute_meeting_tool(tool_code, merged_input, session=session, context=ctx)
 
     if tool_code in RESEARCH_TOOL_CODES:
         return execute_research_tool(tool_code, merged_input)

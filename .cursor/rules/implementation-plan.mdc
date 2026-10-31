@@ -136,3 +136,10 @@ Status: Done
 
 - `customer-service-agent` Planner：query → create_ticket(R3) → 起草回复 → reply_customer(R4)；上下文串联 ticket/content；Seed 绑定 5 CS Tools；Demo `cs-complaint`；侧栏恢复审批中心。
 - 验收：`test_cs_agent_phase18`；待审批不可 resume；approve 后 COMPLETED 且 timeline 含 reply_customer。
+
+## Stage 19 — 内容运营 + 会议文档 Agent（Phase4/5）
+
+Status: Done
+
+- 表 `content_drafts` / `meeting_records`（Alembic `20261031_0011`）；Content/Meeting Service→Repo→PG；Tools draft/publish、summarize/extract；Agents 可见；发布 R4；会议 R1/R2；Demo content-draft / meeting-minutes。
+- 验收：`test_content_meeting_phase19` + planner/catalog；六场景产品 Agent 齐套。

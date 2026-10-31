@@ -73,3 +73,28 @@ def test_research_agent_plan_uses_web_search() -> None:
     assert [step.type for step in plan.steps] == ["tool", "skill"]
     assert plan.steps[0].tool_code == "web_search"
 
+
+def test_content_agent_plan_publish_r4() -> None:
+    plan = build_execution_plan(
+        task_id="task_content",
+        agent_code="content-agent",
+        input_data={"brief": "写一篇种草文案"},
+    )
+    assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
+        "draft_content",
+        "publish_content",
+    ]
+    assert plan.steps[-1].risk_level == "R4"
+
+
+def test_meeting_agent_plan() -> None:
+    plan = build_execution_plan(
+        task_id="task_meeting",
+        agent_code="meeting-agent",
+        input_data={"transcript": "待办-跟进渠道"},
+    )
+    assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
+        "summarize_meeting",
+        "extract_action_items",
+    ]
+

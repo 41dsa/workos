@@ -22,6 +22,8 @@ const SYSTEM_LABEL: Record<string, string> = {
   "web-search": "公开网页检索",
   "cs-customers": "客服客户表",
   "cs-tickets": "客服工单表",
+  "content-drafts": "内容草稿表",
+  "meeting-records": "会议纪要表",
 };
 
 const DEMO_CODE_LABEL: Record<string, string> = {
@@ -31,6 +33,8 @@ const DEMO_CODE_LABEL: Record<string, string> = {
   "knowledge-qa": "知识问答",
   "ops-analytics": "运营数据分析",
   "competitor-research": "竞品市场研究",
+  "content-draft": "内容运营成稿",
+  "meeting-minutes": "会议纪要",
 };
 
 function formatSystems(systems: string[]): string {
@@ -134,7 +138,7 @@ export default function DemosPage() {
         <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          当前主推：客服投诉、知识问答、运营数据分析、竞品研究。询盘与供应链 Demo 已隐藏保留。
+          当前主推：客服、知识、数据、研究、内容、会议六场景。询盘与供应链 Demo 已隐藏保留。
         </p>
       </section>
 
@@ -164,16 +168,25 @@ export default function DemosPage() {
                   disabled={busy}
                   className="border border-ink bg-ink px-3 py-2 text-sm text-white disabled:opacity-50"
                   onClick={() =>
-                    void runDemo(demo.code, demo.code === "inquiry" || demo.code === "cs-complaint")
+                    void runDemo(
+                      demo.code,
+                      demo.code === "inquiry"
+                        || demo.code === "cs-complaint"
+                        || demo.code === "content-draft",
+                    )
                   }
                 >
                   {busy
                     ? "执行中…"
-                    : demo.code === "inquiry" || demo.code === "cs-complaint"
+                    : demo.code === "inquiry"
+                        || demo.code === "cs-complaint"
+                        || demo.code === "content-draft"
                       ? "一键跑完（含审批）"
                       : "启动 Demo"}
                 </button>
-                {demo.code === "inquiry" || demo.code === "cs-complaint" ? (
+                {demo.code === "inquiry"
+                || demo.code === "cs-complaint"
+                || demo.code === "content-draft" ? (
                   <button
                     type="button"
                     disabled={busy}

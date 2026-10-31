@@ -11,6 +11,8 @@ const AGENT_NAME_BY_CODE: Record<string, string> = {
   "finance-agent": "财务 Agent",
   "data-agent": "数据分析 Agent",
   "research-agent": "研究 Agent",
+  "content-agent": "内容运营 Agent",
+  "meeting-agent": "会议文档 Agent",
 };
 
 const AGENT_NAME_BY_ENGLISH: Record<string, string> = {
@@ -25,6 +27,8 @@ const AGENT_NAME_BY_ENGLISH: Record<string, string> = {
   "Finance Agent": "财务 Agent",
   "Data Agent": "数据分析 Agent",
   "Research Agent": "研究 Agent",
+  "Content Agent": "内容运营 Agent",
+  "Meeting Agent": "会议文档 Agent",
 };
 
 export function formatAgentName(agent: { code?: string | null; name?: string | null }): string {

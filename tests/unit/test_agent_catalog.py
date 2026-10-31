@@ -11,6 +11,8 @@ def test_visible_agents_exclude_sales_scm_and_shells() -> None:
     assert is_agent_visible("customer-service-agent") is True
     assert is_agent_visible("data-agent") is True
     assert is_agent_visible("research-agent") is True
+    assert is_agent_visible("content-agent") is True
+    assert is_agent_visible("meeting-agent") is True
     assert is_agent_visible("sales-agent") is False
     assert is_agent_visible("scm-agent") is False
     assert is_agent_visible("hr-agent") is False
@@ -22,6 +24,8 @@ def test_demo_list_hides_inquiry_and_scm() -> None:
     assert is_demo_listed("ops-analytics") is True
     assert is_demo_listed("competitor-research") is True
     assert is_demo_listed("cs-complaint") is True
+    assert is_demo_listed("content-draft") is True
+    assert is_demo_listed("meeting-minutes") is True
     assert is_demo_listed("inquiry") is False
     assert is_demo_listed("supplier-risk") is False
 

@@ -281,6 +281,14 @@ class TaskEngine:
                         ),
                         task_input.get("ticket_no"),
                     )
+                    draft_no = next(
+                        (
+                            str(value.get("draft_no"))
+                            for value in context.values()
+                            if isinstance(value, dict) and value.get("draft_no")
+                        ),
+                        task_input.get("draft_no"),
+                    )
                     self._approvals.create_approval(
                         task_id=task_id,
                         execution_id=execution_id,
@@ -294,6 +302,7 @@ class TaskEngine:
                             "tool_code": step.get("toolCode"),
                             "risk_level": risk.risk_level.value,
                             "ticket_no": ticket_no,
+                            "draft_no": draft_no,
                             "draft_reply": draft_reply,
                         },
                         impact={
@@ -304,6 +313,7 @@ class TaskEngine:
                             "order_no": task_input.get("order_no"),
                             "tracking_no": task_input.get("tracking_no"),
                             "ticket_no": ticket_no,
+                            "draft_no": draft_no,
                         },
                     )
                     self._session.commit()
@@ -496,6 +506,65 @@ class TaskEngine:
                 "provider": rag.get("provider"),
                 "fallback": rag.get("fallback"),
                 "recommendation": "已生成带来源的回答",
+            }
+
+        if agent_code == "content-agent" or "润色成稿" in title:
+            draft = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "draft_content"
+                ),
+                {},
+            )
+            body = str(draft.get("body") or "")
+            summary = (
+                f"已生成「{draft.get('title') or '内容稿'}」草稿 {draft.get('draft_no') or ''}，"
+                f"渠道 {draft.get('channel') or 'wechat'}，待审批后发布。"
+            ).strip()
+            return {
+                "skill": title,
+                "status": "completed",
+                "draft_no": draft.get("draft_no"),
+                "summary": summary,
+                "answer": body or summary,
+                "recommendation": "请审批后发布到目标渠道",
+            }
+
+        if agent_code == "meeting-agent" or "纪要输出" in title:
+            meeting = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "extract_action_items"
+                ),
+                None,
+            ) or next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("meeting_no")
+                ),
+                {},
+            )
+            actions = list(meeting.get("action_items") or [])
+            action_text = "；".join(
+                str(item.get("text") if isinstance(item, dict) else item) for item in actions[:3]
+            )
+            summary = (
+                f"会议 {meeting.get('meeting_no') or ''} 纪要已整理："
+                f"{str(meeting.get('summary') or '')[:160]}"
+            )
+            if action_text:
+                summary = f"{summary} 行动项：{action_text}"
+            return {
+                "skill": title,
+                "status": "completed",
+                "meeting_no": meeting.get("meeting_no"),
+                "summary": summary,
+                "answer": summary,
+                "action_items": actions,
+                "recommendation": "请同步行动项负责人并跟踪截止时间",
             }
 
         if agent_code == "customer-service-agent" or "客户回复" in title:
@@ -810,6 +879,102 @@ class TaskEngine:
                 actions=[{"type": "recommendation", "text": item} for item in recommendations],
                 need_human=False,
                 sources=list(skill_out.get("sources") or []),
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        if agent_code == "content-agent":
+            publish_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "publish_content"
+                ),
+                {},
+            )
+            draft_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "draft_content"
+                ),
+                {},
+            )
+            polish = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("draft_no") and value.get("skill")
+                ),
+                {},
+            )
+            summary = str(
+                polish.get("summary")
+                or f"内容已发布 {publish_out.get('draft_no') or draft_out.get('draft_no') or ''}"
+            )
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": polish.get("answer") or draft_out.get("body") or summary,
+                    "draft_no": publish_out.get("draft_no") or draft_out.get("draft_no"),
+                    "status": publish_out.get("status") or draft_out.get("status"),
+                    "channel": publish_out.get("channel") or draft_out.get("channel"),
+                },
+                actions=[{"type": "publish_content", "draft_no": publish_out.get("draft_no")}],
+                need_human=False,
+                sources=[{"title": "content_drafts", "provider": "postgresql"}],
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        if agent_code == "meeting-agent":
+            meeting_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "extract_action_items"
+                ),
+                None,
+            ) or next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("meeting_no")
+                ),
+                {},
+            )
+            skill_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("skill") and value.get("action_items")
+                ),
+                meeting_out,
+            )
+            summary = str(skill_out.get("summary") or meeting_out.get("summary") or "会议纪要已完成")
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": skill_out.get("answer") or summary,
+                    "meeting_no": meeting_out.get("meeting_no"),
+                    "action_items": skill_out.get("action_items") or meeting_out.get("action_items") or [],
+                },
+                actions=[
+                    {"type": "action_item", "text": item.get("text") if isinstance(item, dict) else str(item)}
+                    for item in (skill_out.get("action_items") or meeting_out.get("action_items") or [])[:5]
+                ],
+                need_human=False,
+                sources=[{"title": "meeting_records", "provider": "postgresql"}],
                 error=None,
                 extra={
                     "steps_completed": len([s for s in steps if s.get("status") == "completed"]),

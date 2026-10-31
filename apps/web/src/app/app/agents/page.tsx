@@ -49,7 +49,7 @@ export default function AgentsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
         <p className="mt-1 text-sm text-muted">
-          当前可见：客服、知识、数据分析、研究 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
+          当前可见：客服、知识、数据、研究、内容、会议六类 Agent。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -81,6 +81,12 @@ export default function AgentsPage() {
                   ) : null}
                   {agent.code === "customer-service-agent" ? (
                     <div className="mt-2 text-xs text-primary">客诉处理 · 回复需 R4 审批</div>
+                  ) : null}
+                  {agent.code === "content-agent" ? (
+                    <div className="mt-2 text-xs text-primary">内容成稿 · 发布需 R4 审批</div>
+                  ) : null}
+                  {agent.code === "meeting-agent" ? (
+                    <div className="mt-2 text-xs text-primary">会议纪要 · 行动项提取</div>
                   ) : null}
                 </div>
                 <StatusBadge status={agent.status} />

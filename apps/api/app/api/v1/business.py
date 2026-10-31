@@ -4,7 +4,9 @@ from apps.api.app.api.v1.schemas.customer_service import TicketCreateRequest, Ti
 from apps.api.app.common.response import success_response
 from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
 from services.analytics.service import AnalyticsService
+from services.content.service import ContentService
 from services.customer_service.service import CustomerServiceService
+from services.meeting.service import MeetingService
 
 router = APIRouter(prefix="/business", tags=["business-customer-service"])
 
@@ -175,4 +177,28 @@ def analytics_customers(
 ) -> dict:
     identity_service.require_permission(current_user, "business_object", "read")
     data = AnalyticsService(session).customer_statistics()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/content-drafts")
+def list_content_drafts(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = ContentService(session).list_drafts()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/meeting-records")
+def list_meeting_records(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = MeetingService(session).list_meetings()
     return success_response(data, request_id=getattr(request.state, "request_id", ""))

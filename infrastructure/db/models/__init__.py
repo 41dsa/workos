@@ -1,5 +1,6 @@
 from infrastructure.db.models.approval import ApprovalModel
 from infrastructure.db.models.business import BusinessObjectModel, IntegrationModel
+from infrastructure.db.models.content_meeting import ContentDraftModel, MeetingRecordModel
 from infrastructure.db.models.customer_service import (
     CustomerModel,
     LogisticsModel,
@@ -82,6 +83,8 @@ __all__ = [
     "LogisticsModel",
     "TicketModel",
     "TicketMessageModel",
+    "ContentDraftModel",
+    "MeetingRecordModel",
     "WorkflowModel",
     "WorkflowRunModel",
     "EnterpriseEventModel",

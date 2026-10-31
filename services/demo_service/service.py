@@ -68,6 +68,22 @@ DEMO_CATALOG: list[dict[str, Any]] = [
         "systems": ["web-search"],
         "prompt": "智能电热水壶竞品市场要点与对比",
     },
+    {
+        "code": "content-draft",
+        "name": "Demo 6：内容运营成稿",
+        "description": "内容 Agent → 生成草稿入库 → 润色 → R4 审批发布",
+        "agent_code": "content-agent",
+        "systems": ["content-drafts"],
+        "prompt": "写一篇 X100 智能电热水壶公众号种草文案",
+    },
+    {
+        "code": "meeting-minutes",
+        "name": "Demo 7：会议纪要",
+        "description": "会议 Agent → 纪要入库 → 提取行动项（R1/R2 自动）",
+        "agent_code": "meeting-agent",
+        "systems": ["meeting-records"],
+        "prompt": "周会：确认 Q4 促销方案，待办-张敏负责物料，跟进-王伟对接渠道，DDL 周五",
+    },
 ]
 
 
@@ -110,6 +126,10 @@ class DemoService:
             return self._run_ops_analytics(demo, user=user)
         if code == "competitor-research":
             return self._run_competitor_research(demo, user=user)
+        if code == "content-draft":
+            return self._run_content_draft(demo, user=user, auto_approve=auto_approve)
+        if code == "meeting-minutes":
+            return self._run_meeting_minutes(demo, user=user)
         raise ValidationFailedError(f"不支持的 Demo: {code}")
 
     def _agent_by_code(self, code: str) -> AgentModel:
@@ -450,4 +470,122 @@ class DemoService:
                 {event.get("kind") for event in timeline if event.get("kind")}
             ),
             "next_steps": ["打开 Task 查看研究报告与 sources"],
+        }
+
+    def _run_content_draft(
+        self,
+        demo: dict[str, Any],
+        *,
+        user: User,
+        auto_approve: bool,
+    ) -> dict[str, Any]:
+        agent = self._agent_by_code("content-agent")
+        task = self._tasks.create_task(
+            title=demo["prompt"],
+            user_id=user.id,
+            agent_id=agent.id,
+            description="Stage19 Demo 内容运营成稿",
+            risk_level="R4",
+            input_data={
+                "query": demo["prompt"],
+                "brief": demo["prompt"],
+                "channel": "wechat",
+                "product": "X100",
+                "title": "X100 种草文案",
+                "demo": "content-draft",
+            },
+            auto_start=True,
+        )
+        approval_id = None
+        if task.status == "WAITING_APPROVAL" and auto_approve:
+            pending = [
+                item
+                for item in self._approvals.list_approvals(status="pending")
+                if item.task_id == task.id
+            ]
+            if pending:
+                approval = self._approvals.approve(
+                    pending[0].id,
+                    approver_id=user.id,
+                    comment="Demo 自动批准发布内容",
+                )
+                approval_id = str(approval.id)
+                task = self._tasks.get_task(task.id)
+        elif task.status == "WAITING_APPROVAL":
+            pending = [
+                item
+                for item in self._approvals.list_approvals(status="pending")
+                if item.task_id == task.id
+            ]
+            if pending:
+                approval_id = str(pending[0].id)
+
+        timeline = self._tasks.timeline(task.id)
+        tool_codes = [
+            event.get("tool_code")
+            for event in timeline
+            if event.get("kind") == "tool_call" and event.get("tool_code")
+        ]
+        output = task.output if isinstance(task.output, dict) else {}
+        result = output.get("result") if isinstance(output.get("result"), dict) else {}
+        return {
+            "demo": demo,
+            "status": "completed" if task.status == "COMPLETED" else task.status,
+            "task_id": str(task.id),
+            "task_status": task.status,
+            "approval_id": approval_id,
+            "agent_code": agent.code,
+            "answer": result.get("answer") or output.get("summary"),
+            "draft_no": result.get("draft_no"),
+            "tool_codes": tool_codes,
+            "systems_touched": ["content-drafts"],
+            "next_steps": (
+                ["打开任务查看已发布草稿"]
+                if task.status == "COMPLETED"
+                else ["在审批中心批准发布", "或 Demo 一键含审批"]
+            ),
+        }
+
+    def _run_meeting_minutes(self, demo: dict[str, Any], *, user: User) -> dict[str, Any]:
+        agent = self._agent_by_code("meeting-agent")
+        transcript = (
+            "周会记录：\n"
+            "1. 确认 Q4 促销方案方向\n"
+            "2. 待办-张敏负责物料，跟进渠道资源\n"
+            "3. 行动项：王伟对接KA，DDL 本周五\n"
+        )
+        task = self._tasks.create_task(
+            title=demo["prompt"][:120],
+            user_id=user.id,
+            agent_id=agent.id,
+            description="Stage19 Demo 会议纪要",
+            risk_level="R2",
+            input_data={
+                "query": demo["prompt"],
+                "title": "Q4 促销周会",
+                "transcript": transcript,
+                "demo": "meeting-minutes",
+            },
+            auto_start=True,
+        )
+        timeline = self._tasks.timeline(task.id)
+        tool_codes = [
+            event.get("tool_code")
+            for event in timeline
+            if event.get("kind") == "tool_call" and event.get("tool_code")
+        ]
+        output = task.output if isinstance(task.output, dict) else {}
+        result = output.get("result") if isinstance(output.get("result"), dict) else {}
+        return {
+            "demo": demo,
+            "status": "completed" if task.status == "COMPLETED" else task.status,
+            "task_id": str(task.id),
+            "task_status": task.status,
+            "agent_code": agent.code,
+            "answer": result.get("answer") or output.get("summary"),
+            "meeting_no": result.get("meeting_no"),
+            "action_items": result.get("action_items") or [],
+            "tool_codes": tool_codes,
+            "systems_touched": ["meeting-records"],
+            "next_steps": ["打开 Task 查看纪要与行动项"],
         }

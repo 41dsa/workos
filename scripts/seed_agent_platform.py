@@ -56,8 +56,12 @@ SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
 SKILL_DATA_ANALYSIS_ID = uuid.UUID("77777777-7777-7777-7777-777777777704")
 SKILL_RESEARCH_ID = uuid.UUID("77777777-7777-7777-7777-777777777705")
 SKILL_CS_COMPLAINT_ID = uuid.UUID("77777777-7777-7777-7777-777777777706")
+SKILL_CONTENT_ID = uuid.UUID("77777777-7777-7777-7777-777777777707")
+SKILL_MEETING_ID = uuid.UUID("77777777-7777-7777-7777-777777777708")
 DATA_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888810")
 RESEARCH_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888811")
+CONTENT_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888812")
+MEETING_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888813")
 CS_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888802")
 
 AGENT_DEFS = [
@@ -198,6 +202,30 @@ AGENT_DEFS = [
         "department_id": DEPT_OPS_ID,
         "risk_level": "R2",
         "skill_ids": [SKILL_RESEARCH_ID],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": CONTENT_AGENT_ID,
+        "name": "内容运营 Agent",
+        "code": "content-agent",
+        "goal": "根据 brief 生成渠道文案草稿并写入 PG，对外发布需 R4 审批",
+        "role": "内容数字员工",
+        "department_id": DEPT_SALES_ID,
+        "risk_level": "R4",
+        "skill_ids": [SKILL_CONTENT_ID],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": MEETING_AGENT_ID,
+        "name": "会议文档 Agent",
+        "code": "meeting-agent",
+        "goal": "根据会议笔记生成纪要与行动项并写入 PG（R1/R2 自动）",
+        "role": "会议数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R2",
+        "skill_ids": [SKILL_MEETING_ID],
         "tool_codes": [],
         "knowledge_ids": [],
     },
@@ -596,6 +624,60 @@ def seed() -> None:
                 SkillVersionModel(
                     id=uuid.uuid4(),
                     skill_id=SKILL_CS_COMPLAINT_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+
+        if session.get(SkillModel, SKILL_CONTENT_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_CONTENT_ID,
+                    name="内容成稿润色",
+                    code="content-polish",
+                    description="润色内容草稿摘要，准备发布审批",
+                    input_schema={"type": "object", "properties": {"brief": {"type": "string"}}},
+                    output_schema={"type": "object"},
+                    risk_level="R2",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_CONTENT_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+
+        if session.get(SkillModel, SKILL_MEETING_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_MEETING_ID,
+                    name="会议纪要整理",
+                    code="meeting-minutes",
+                    description="整理会议纪要与行动项输出",
+                    input_schema={"type": "object", "properties": {"transcript": {"type": "string"}}},
+                    output_schema={"type": "object"},
+                    risk_level="R2",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_MEETING_ID,
                     version=1,
                     input_schema={},
                     output_schema={},

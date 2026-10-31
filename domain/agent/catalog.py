@@ -9,6 +9,8 @@ VISIBLE_AGENT_CODES: frozenset[str] = frozenset(
         "knowledge-agent",
         "data-agent",
         "research-agent",
+        "content-agent",
+        "meeting-agent",
     }
 )
 

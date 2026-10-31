@@ -55,7 +55,14 @@ def test_demos_list_visible_product_demos(client: TestClient, auth_headers: dict
     response = client.get("/api/v1/demos", headers=auth_headers)
     assert response.status_code == 200
     codes = {item["code"] for item in response.json()["data"]}
-    assert codes == {"cs-complaint", "knowledge-qa", "ops-analytics", "competitor-research"}
+    assert codes == {
+        "cs-complaint",
+        "knowledge-qa",
+        "ops-analytics",
+        "competitor-research",
+        "content-draft",
+        "meeting-minutes",
+    }
     assert "inquiry" not in codes
     assert "supplier-risk" not in codes
 
