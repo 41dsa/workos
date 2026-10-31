@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { clearAccessToken, getAccessToken } from "@/lib/api/auth";
 
-export function Topbar() {
+export function Topbar({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const router = useRouter();
   const [signedIn, setSignedIn] = useState(false);
   const [query, setQuery] = useState("");
@@ -35,11 +35,23 @@ export function Topbar() {
       router.push("/app/business");
       return;
     }
+    if (value.includes("runtime") || value.includes("运行时") || value.includes("dify")) {
+      router.push("/app/runtimes");
+      return;
+    }
     router.push(`/app/copilot`);
   }
 
   return (
-    <header className="flex h-[62px] items-center gap-4 border-b border-line bg-white px-5">
+    <header className="flex h-[62px] items-center gap-3 border-b border-line bg-white px-4 md:gap-4 md:px-5">
+      <button
+        type="button"
+        className="rounded-lg border border-line px-2.5 py-1.5 text-sm text-ink md:hidden"
+        onClick={onOpenMenu}
+        aria-label="打开菜单"
+      >
+        菜单
+      </button>
       <form onSubmit={onSearch} className="max-w-xl flex-1">
         <input
           value={query}
@@ -49,13 +61,13 @@ export function Topbar() {
         />
       </form>
       <div className="ml-auto flex items-center gap-3 text-sm text-ink">
-        <Link href="/app/copilot" className="text-muted hover:text-ink">
+        <Link href="/app/copilot" className="hidden text-muted hover:text-ink sm:inline">
           Copilot
         </Link>
         <Link href="/app/approvals" className="text-muted hover:text-ink">
           通知
         </Link>
-        <span>{signedIn ? "已登录" : "未登录"}</span>
+        <span className="hidden sm:inline">{signedIn ? "已登录" : "未登录"}</span>
         {signedIn ? (
           <button
             type="button"

@@ -49,7 +49,8 @@ export default function AgentsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
         <p className="mt-1 text-sm text-muted">
-          当前可见：客服、知识、数据、研究、内容、会议六类 Agent。
+          统一管理客服、内容、会议、企业知识、数据分析、竞品研究等数字员工；详情页查看 Skill / Tool /
+          任务与 Trace。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}

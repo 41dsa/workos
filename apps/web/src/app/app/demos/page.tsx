@@ -21,7 +21,6 @@ const SYSTEM_LABEL: Record<string, string> = {
   "cs-logistics": "客服物流表",
   "web-search": "公开网页检索",
   "cs-customers": "客服客户表",
-  "cs-tickets": "客服工单表",
   "content-drafts": "内容草稿表",
   "meeting-records": "会议纪要表",
 };

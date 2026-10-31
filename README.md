@@ -41,12 +41,31 @@ make api                # :8002
 make web                # :3000
 ```
 
-打开 `http://localhost:3000`，登录 `allen` / `WorkOS@2026`，进入 **业务演示** 跑三条 E2E Demo。
+打开 `http://localhost:3000`，登录 `allen` / `WorkOS@2026`。
+
+主导航：**工作空间**（工作台 / Copilot / 任务 / 审批）· **AI 能力**（AI 员工 / 企业知识 / 业务中心）· **平台管理**（系统设置 / 运行时，按权限显示）。
+
+六场景通过 **AI 员工** 或 **Copilot** 发起（Demo API 仍保留，侧栏不再入口）：
+
+| 场景 | Agent | 说明 |
+| --- | --- | --- |
+| 客服物流投诉 | customer-service-agent | 查单建工单，回复需 R4 审批 |
+| 知识问答 | knowledge-agent | Dify RAG / 本地回退 |
+| 运营数据分析 | data-agent | CS 表统计 |
+| 竞品市场研究 | research-agent | web_search 真实检索 |
+| 内容运营成稿 | content-agent | 草稿入库，发布需 R4 |
+| 会议纪要 | meeting-agent | 纪要 + 行动项 |
 
 全栈：
 
 ```bash
 SEED_ON_START=1 docker compose up -d --build
+```
+
+API 已启动时可验收：
+
+```bash
+make smoke
 ```
 
 ## 端口
@@ -86,4 +105,4 @@ CI：`.github/workflows/ci.yml`（unit + web build）。
 
 ## 实施阶段
 
-见 `.cursor/rules/implementation-plan.mdc`。Stage 1–13 均已完成。
+见 `.cursor/rules/implementation-plan.mdc`。平台 Stage 1–13 与产品六场景 Stage 14–20 已完成。

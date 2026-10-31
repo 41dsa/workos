@@ -143,3 +143,10 @@ Status: Done
 
 - 表 `content_drafts` / `meeting_records`（Alembic `20261031_0011`）；Content/Meeting Service→Repo→PG；Tools draft/publish、summarize/extract；Agents 可见；发布 R4；会议 R1/R2；Demo content-draft / meeting-minutes。
 - 验收：`test_content_meeting_phase19` + planner/catalog；六场景产品 Agent 齐套。
+
+## Stage 20 — 六场景验收收口
+
+Status: Done
+
+- `scripts/smoke_demos.py` 改为六产品 Demo；`test_six_scenario_acceptance`；README/工作台文案对齐；`make test-demo` 纳入验收测。
+- 验收：列表恰为六 Demo；可见六 Agent；集成测六 Demo 均可 COMPLETED。

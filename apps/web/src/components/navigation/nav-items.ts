@@ -1,8 +1,14 @@
-import { isDevToolPlaygroundEnabled } from "@/lib/dev-flags";
+import {
+  hasAnyPermission,
+  type AuthProfile,
+  permissionKeysFromProfile,
+} from "@/lib/auth/permissions";
 
 export type NavItem = {
   href: string;
   label: string;
+  /** Any matching permission shows the item. Empty = visible to all signed-in users. */
+  anyOf?: Array<{ resource: string; action: string }>;
 };
 
 export type NavSection = {
@@ -10,49 +16,96 @@ export type NavSection = {
   items: NavItem[];
 };
 
-/** Product sidebar after scenario contraction (knowledge / data / CS). Routes kept; not listed. */
-const BASE_NAV_SECTIONS: NavSection[] = [
+/**
+ * Product nav (IA target).
+ * Demos / studio / observability / integrations / etc. stay as deep links; not listed.
+ */
+const NAV_SECTIONS_DEF: NavSection[] = [
   {
     title: "工作空间",
     items: [
       { href: "/app/workspace", label: "工作台" },
-      { href: "/app/copilot", label: "AI Copilot" },
-      { href: "/app/demos", label: "业务演示" },
-      { href: "/app/tasks", label: "我的任务" },
-      { href: "/app/approvals", label: "审批中心" },
+      {
+        href: "/app/copilot",
+        label: "AI Copilot",
+        anyOf: [
+          { resource: "task", action: "write" },
+          { resource: "agent", action: "read" },
+        ],
+      },
+      { href: "/app/tasks", label: "我的任务", anyOf: [{ resource: "task", action: "read" }] },
+      {
+        href: "/app/approvals",
+        label: "审批中心",
+        anyOf: [
+          { resource: "approval", action: "read" },
+          { resource: "approval", action: "decide" },
+        ],
+      },
     ],
   },
   {
-    title: "AI 员工",
-    items: [{ href: "/app/agents", label: "AI 员工" }],
-  },
-  {
-    title: "企业能力",
+    title: "AI 能力",
     items: [
-      { href: "/app/knowledge", label: "企业知识" },
-      { href: "/app/business", label: "业务中心" },
-      { href: "/app/runtimes", label: "运行时" },
+      { href: "/app/agents", label: "AI 员工", anyOf: [{ resource: "agent", action: "read" }] },
+      {
+        href: "/app/knowledge",
+        label: "企业知识",
+        anyOf: [{ resource: "knowledge", action: "read" }],
+      },
+      {
+        href: "/app/business",
+        label: "业务中心",
+        anyOf: [{ resource: "business_object", action: "read" }],
+      },
     ],
   },
   {
-    title: "系统",
-    items: [{ href: "/app/settings", label: "系统设置" }],
+    title: "平台管理",
+    items: [
+      {
+        href: "/app/settings",
+        label: "系统设置",
+        anyOf: [
+          { resource: "user", action: "read" },
+          { resource: "role", action: "read" },
+          { resource: "organization", action: "write" },
+        ],
+      },
+      {
+        href: "/app/runtimes",
+        label: "运行时",
+        // Align with API: runtime mutate uses agent:write; list uses agent:read for admins/operators.
+        anyOf: [{ resource: "agent", action: "write" }],
+      },
+    ],
   },
 ];
 
-/** Sidebar sections; local-only Tool playground appended when enabled. */
-export function getNavSections(): NavSection[] {
-  if (!isDevToolPlaygroundEnabled()) {
-    return BASE_NAV_SECTIONS;
-  }
-  return [
-    ...BASE_NAV_SECTIONS,
-    {
-      title: "本地开发",
-      items: [{ href: "/app/dev/tools", label: "工具试跑" }],
-    },
-  ];
+function canSeeItem(item: NavItem, profile: AuthProfile | null): boolean {
+  if (!item.anyOf?.length) return true;
+  const keys = permissionKeysFromProfile(profile);
+  return hasAnyPermission(keys, item.anyOf);
 }
 
-/** @deprecated Prefer getNavSections() so local-only items stay gated. */
-export const NAV_SECTIONS: NavSection[] = getNavSections();
+/** Filter sections by the signed-in user's RBAC keys (API still enforces). */
+export function getNavSectionsForUser(profile: AuthProfile | null): NavSection[] {
+  return NAV_SECTIONS_DEF.map((section) => ({
+    title: section.title,
+    items: section.items.filter((item) => canSeeItem(item, profile)),
+  })).filter((section) => section.items.length > 0);
+}
+
+/** Unauthenticated / loading: show workspace shell only (pages still gate themselves). */
+export function getNavSections(): NavSection[] {
+  return getNavSectionsForUser(null).map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.anyOf?.length),
+  }));
+}
+
+export const NAV_SECTIONS: NavSection[] = NAV_SECTIONS_DEF;
+
+export function navItemVisibleForTest(item: NavItem, profile: AuthProfile | null): boolean {
+  return canSeeItem(item, profile);
+}

@@ -116,7 +116,7 @@ export default function BusinessPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">业务中心</h1>
         <p className="mt-1 text-sm text-muted">
-          运营分析来自客服订单/工单/物流表；对象列表仍来自 Business Object / Integration Sync。
+          企业业务对象与运营数据（客户/产品/订单/供应商及客服表统计）。Agent 场景请在「AI 员工」发起。
         </p>
       </div>
       <div className="flex flex-wrap gap-2">

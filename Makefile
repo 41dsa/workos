@@ -22,7 +22,7 @@ test-unit:
 	uv run pytest tests/unit -q
 
 test-demo:
-	uv run pytest tests/integration/test_demo_api.py -q
+	uv run pytest tests/integration/test_demo_api.py tests/integration/test_six_scenario_acceptance.py -q
 
 test:
 	uv run pytest tests/unit tests/integration -q

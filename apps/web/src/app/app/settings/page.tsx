@@ -53,7 +53,9 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">系统设置</h1>
-        <p className="mt-1 text-sm text-muted">当前登录身份、角色与 API 基线配置。</p>
+        <p className="mt-1 text-sm text-muted">
+          用户身份、组织角色与系统基线配置。用户/组织/权限管理 API 仍走后端鉴权。
+        </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="grid gap-4 md:grid-cols-2">
