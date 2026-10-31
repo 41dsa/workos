@@ -289,19 +289,27 @@ export default function RuntimesPage() {
     }
   }
 
-  async function deactivateResource(resource: RuntimeResource) {
+  async function setResourceStatus(resource: RuntimeResource, status: "active" | "inactive") {
     if (!selected) return;
     setBusy(true);
     try {
       await apiClient.put<RuntimeResource>(
         `/runtimes/${selected.id}/resources/${resource.id}`,
-        { status: "inactive" },
+        { status },
       );
-      setMessage(`已停用资源：${resource.name}`);
+      setMessage(
+        status === "active" ? `已启用资源：${resource.name}` : `已停用资源：${resource.name}`,
+      );
       await loadResources(selected.id);
       await loadRuntimes();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "停用失败");
+      setError(
+        err instanceof Error
+          ? err.message
+          : status === "active"
+            ? "启用失败"
+            : "停用失败",
+      );
     } finally {
       setBusy(false);
     }
@@ -529,11 +537,20 @@ export default function RuntimesPage() {
                               type="button"
                               className="mt-2 text-xs text-danger underline"
                               disabled={busy}
-                              onClick={() => void deactivateResource(resource)}
+                              onClick={() => void setResourceStatus(resource, "inactive")}
                             >
                               停用
                             </button>
-                          ) : null}
+                          ) : (
+                            <button
+                              type="button"
+                              className="mt-2 text-xs text-ink underline"
+                              disabled={busy}
+                              onClick={() => void setResourceStatus(resource, "active")}
+                            >
+                              启用
+                            </button>
+                          )}
                         </div>
                       ))
                     )}
