@@ -17,12 +17,18 @@ class RuntimeConfig:
 
 @dataclass(slots=True)
 class RuntimeResult:
+    """WorkOS-normalized runtime result. Never treat provider ids as WorkOS task ids."""
+
     status: str
     output: dict[str, Any] = field(default_factory=dict)
     error: dict[str, Any] | None = None
     provider: str | None = None
     duration_ms: int | None = None
     raw: dict[str, Any] | None = None
+    # Filled by RuntimeGateway after persisting runtime_executions
+    execution_id: str | None = None
+    # External provider references only (e.g. Dify workflow_run_id)
+    provider_ref: dict[str, Any] = field(default_factory=dict)
 
 
 class RuntimeAdapter(Protocol):

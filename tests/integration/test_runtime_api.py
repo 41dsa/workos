@@ -78,6 +78,7 @@ def test_mock_runtime_health_and_execute(
     data = execute.json()["data"]
     assert data["status"] == "success"
     assert data["output"]["runtime"] == "mock"
+    assert data.get("execution_id")
 
 
 def test_update_coze_runtime_endpoint(
@@ -92,6 +93,7 @@ def test_update_coze_runtime_endpoint(
         json={
             "endpoint": "https://api.coze.cn",
             "api_key": "test-coze-key",
+            "config": {"bot_id": "bot-demo", "user_id": "allen"},
         },
     )
     assert updated.status_code == 200
@@ -99,13 +101,37 @@ def test_update_coze_runtime_endpoint(
     assert body["endpoint"] == "https://api.coze.cn"
     assert body["status"] == "active"
     assert body["has_api_key"] is True
+    assert body["config"]["bot_id"] == "bot-demo"
     assert "api_key" not in body
 
     restored = client.put(
         f"/api/v1/runtimes/{coze['id']}",
         headers=auth_headers,
-        json={"endpoint": None, "api_key": "", "status": "disconnected"},
+        json={"endpoint": None, "api_key": "", "status": "disconnected", "config": {}},
     )
     assert restored.status_code == 200
     assert restored.json()["data"]["status"] == "disconnected"
     assert restored.json()["data"]["endpoint"] is None
+
+
+def test_dify_runtime_resources_and_executions(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    runtimes = client.get("/api/v1/runtimes", headers=auth_headers).json()["data"]
+    dify = next(item for item in runtimes if item["code"] == "dify-runtime")
+    resources = client.get(
+        f"/api/v1/runtimes/{dify['id']}/resources",
+        headers=auth_headers,
+    )
+    assert resources.status_code == 200
+    items = resources.json()["data"]
+    assert any(item["resource_type"] == "workflow" for item in items)
+
+    executions = client.get(
+        f"/api/v1/runtimes/{dify['id']}/executions",
+        headers=auth_headers,
+    )
+    assert executions.status_code == 200
+    payload = executions.json()["data"]
+    assert "items" in payload
+    assert "stats" in payload

@@ -23,7 +23,12 @@ from infrastructure.db.models.knowledge import (
 from infrastructure.db.models.observability import AuditLogModel, TraceModel, TraceSpanModel
 from infrastructure.db.models.organization import DepartmentModel, OrganizationModel
 from infrastructure.db.models.policy import PolicyModel
-from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
+from infrastructure.db.models.runtime import (
+    ModelRegistryModel,
+    RuntimeExecutionModel,
+    RuntimeModel,
+    RuntimeResourceModel,
+)
 from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
 from infrastructure.db.models.task import TaskExecutionModel, TaskModel, ToolCallModel
 from infrastructure.db.models.tool import ToolModel, ToolVersionModel

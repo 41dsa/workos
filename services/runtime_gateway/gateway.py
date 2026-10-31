@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,11 +19,50 @@ from adapters.runtime import (
     RuntimeResult,
 )
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError
-from infrastructure.db.models.runtime import RuntimeModel
+from domain.runtime.entities import RuntimeExecution, RuntimeResource
+from infrastructure.db.models.runtime import (
+    RuntimeExecutionModel,
+    RuntimeModel,
+    RuntimeResourceModel,
+)
+
+
+def _to_resource(model: RuntimeResourceModel) -> RuntimeResource:
+    return RuntimeResource(
+        id=model.id,
+        runtime_id=model.runtime_id,
+        resource_type=model.resource_type,
+        resource_id=model.resource_id,
+        name=model.name,
+        version=model.version,
+        input_schema=model.input_schema or {},
+        output_schema=model.output_schema or {},
+        status=model.status,
+        metadata=model.metadata_ or {},
+        created_at=model.created_at,
+        updated_at=model.updated_at,
+    )
+
+
+def _to_execution(model: RuntimeExecutionModel) -> RuntimeExecution:
+    return RuntimeExecution(
+        id=model.id,
+        runtime_id=model.runtime_id,
+        resource_id=model.resource_id,
+        status=model.status,
+        provider=model.provider,
+        input=model.input,
+        output=model.output,
+        error=model.error,
+        provider_ref=model.provider_ref or {},
+        duration_ms=model.duration_ms,
+        created_at=model.created_at,
+        completed_at=model.completed_at,
+    )
 
 
 class RuntimeGateway:
-    """Unified entry for all AI runtimes. Business code must call this, never providers directly."""
+    """Unified entry for AI runtimes. Business code must never call providers directly."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -53,6 +93,7 @@ class RuntimeGateway:
         api_key: str | None = None,
         status: str | None = None,
         name: str | None = None,
+        config: dict[str, Any] | None = None,
         fields_set: set[str] | None = None,
     ) -> RuntimeModel:
         model = self.get_runtime(runtime_id)
@@ -72,10 +113,11 @@ class RuntimeGateway:
                 auth.pop("api_key", None)
                 auth.pop("token", None)
             model.auth_config = auth
+        if "config" in changed and config is not None:
+            model.config = dict(config)
         if "status" in changed and status is not None:
             model.status = status
         elif "endpoint" in changed or "api_key" in changed:
-            # 配好 endpoint 后自动改为已连接；清空 endpoint 则断开
             if model.endpoint:
                 model.status = "active"
             elif model.code != "mock-runtime":
@@ -86,25 +128,152 @@ class RuntimeGateway:
         self._session.refresh(model)
         return model
 
-    def _config_from_model(self, model: RuntimeModel) -> RuntimeConfig:
+    def list_resources(self, runtime_id: UUID) -> list[RuntimeResource]:
+        self.get_runtime(runtime_id)
+        statement = (
+            select(RuntimeResourceModel)
+            .where(RuntimeResourceModel.runtime_id == runtime_id)
+            .order_by(RuntimeResourceModel.name.asc())
+        )
+        return [_to_resource(item) for item in self._session.scalars(statement).all()]
+
+    def get_resource(self, runtime_id: UUID, resource_id: UUID) -> RuntimeResource:
+        model = self._session.get(RuntimeResourceModel, resource_id)
+        if model is None or model.runtime_id != runtime_id:
+            raise NotFoundError("Runtime Resource 不存在")
+        return _to_resource(model)
+
+    def create_resource(
+        self,
+        runtime_id: UUID,
+        *,
+        resource_type: str,
+        resource_id: str,
+        name: str,
+        version: str | None = None,
+        input_schema: dict | None = None,
+        output_schema: dict | None = None,
+        metadata: dict | None = None,
+        status: str = "active",
+    ) -> RuntimeResource:
+        self.get_runtime(runtime_id)
+        model = RuntimeResourceModel(
+            id=uuid4(),
+            runtime_id=runtime_id,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            name=name,
+            version=version,
+            input_schema=input_schema or {},
+            output_schema=output_schema or {},
+            metadata_=metadata or {},
+            status=status,
+        )
+        self._session.add(model)
+        self._session.commit()
+        self._session.refresh(model)
+        return _to_resource(model)
+
+    def update_resource(
+        self,
+        runtime_id: UUID,
+        resource_uuid: UUID,
+        updates: dict[str, Any],
+    ) -> RuntimeResource:
+        model = self._session.get(RuntimeResourceModel, resource_uuid)
+        if model is None or model.runtime_id != runtime_id:
+            raise NotFoundError("Runtime Resource 不存在")
+        if "name" in updates and updates["name"] is not None:
+            model.name = updates["name"]
+        if "version" in updates:
+            model.version = updates["version"]
+        if "input_schema" in updates and updates["input_schema"] is not None:
+            model.input_schema = updates["input_schema"]
+        if "output_schema" in updates and updates["output_schema"] is not None:
+            model.output_schema = updates["output_schema"]
+        if "metadata" in updates and updates["metadata"] is not None:
+            model.metadata_ = updates["metadata"]
+        if "status" in updates and updates["status"] is not None:
+            model.status = updates["status"]
+        if "resource_id" in updates and updates["resource_id"] is not None:
+            model.resource_id = updates["resource_id"]
+        if "resource_type" in updates and updates["resource_type"] is not None:
+            model.resource_type = updates["resource_type"]
+        self._session.add(model)
+        self._session.commit()
+        self._session.refresh(model)
+        return _to_resource(model)
+
+    def list_executions(self, runtime_id: UUID, *, limit: int = 20) -> list[RuntimeExecution]:
+        self.get_runtime(runtime_id)
+        statement = (
+            select(RuntimeExecutionModel)
+            .where(RuntimeExecutionModel.runtime_id == runtime_id)
+            .order_by(RuntimeExecutionModel.created_at.desc())
+            .limit(limit)
+        )
+        return [_to_execution(item) for item in self._session.scalars(statement).all()]
+
+    def execution_stats(self, runtime_id: UUID) -> dict[str, Any]:
+        executions = self.list_executions(runtime_id, limit=100)
+        if not executions:
+            return {
+                "count": 0,
+                "success_count": 0,
+                "error_count": 0,
+                "avg_latency_ms": None,
+                "last_status": None,
+            }
+        success = [item for item in executions if item.status == "success"]
+        errors = [item for item in executions if item.status != "success"]
+        latencies = [item.duration_ms for item in executions if item.duration_ms is not None]
+        return {
+            "count": len(executions),
+            "success_count": len(success),
+            "error_count": len(errors),
+            "avg_latency_ms": int(sum(latencies) / len(latencies)) if latencies else None,
+            "last_status": executions[0].status,
+        }
+
+    def _default_resource(self, runtime_id: UUID) -> RuntimeResourceModel | None:
+        statement = (
+            select(RuntimeResourceModel)
+            .where(
+                RuntimeResourceModel.runtime_id == runtime_id,
+                RuntimeResourceModel.status == "active",
+            )
+            .order_by(RuntimeResourceModel.created_at.asc())
+        )
+        return self._session.scalars(statement).first()
+
+    def _config_from_model(
+        self,
+        model: RuntimeModel,
+        *,
+        resource: RuntimeResourceModel | None = None,
+    ) -> RuntimeConfig:
+        extra = dict(model.config or {})
+        if resource is not None:
+            extra["resource_type"] = resource.resource_type
+            extra["resource_external_id"] = resource.resource_id
+            extra["resource_metadata"] = resource.metadata_ or {}
         return RuntimeConfig(
             runtime_id=str(model.id),
             provider=model.provider,
             endpoint=model.endpoint,
             auth_config=model.auth_config or {},
             capabilities=list(model.capabilities or []),
+            extra=extra,
         )
 
-    def _adapter_for(self, provider: str):
-        key = provider if provider in self._adapters else "custom"
-        # Treat seeded mock-runtime (provider=custom) via Mock when endpoint is mock://
-        return self._adapters[key]
+    def _adapter_for(self, provider: str, endpoint: str | None = None):
+        if provider == "custom" and (endpoint or "").startswith("mock://"):
+            return self._adapters["mock"]
+        return self._adapters.get(provider, self._adapters["custom"])
 
     async def health_check(self, runtime_id: UUID) -> dict[str, Any]:
         model = self.get_runtime(runtime_id)
-        adapter = self._adapter_for(model.provider)
-        if model.provider == "custom" and (model.endpoint or "").startswith("mock://"):
-            adapter = self._adapters["mock"]
+        adapter = self._adapter_for(model.provider, model.endpoint)
         result = await adapter.health_check(self._config_from_model(model))
         return {
             "runtime_id": str(model.id),
@@ -119,18 +288,64 @@ class RuntimeGateway:
         *,
         input_data: dict[str, Any],
         context: dict[str, Any] | None = None,
+        resource_id: UUID | None = None,
     ) -> RuntimeResult:
         model = self.get_runtime(runtime_id)
         if model.status != "active":
             raise ValidationFailedError(f"Runtime 状态不可用: {model.status}")
-        adapter = self._adapter_for(model.provider)
-        if model.provider == "custom" and (model.endpoint or "").startswith("mock://"):
-            adapter = self._adapters["mock"]
-        return await adapter.execute(
-            self._config_from_model(model),
-            input_data,
-            context or {},
+
+        resource_model: RuntimeResourceModel | None = None
+        if resource_id is not None:
+            resource_model = self._session.get(RuntimeResourceModel, resource_id)
+            if resource_model is None or resource_model.runtime_id != runtime_id:
+                raise NotFoundError("Runtime Resource 不存在")
+        else:
+            resource_model = self._default_resource(runtime_id)
+
+        execution = RuntimeExecutionModel(
+            id=uuid4(),
+            runtime_id=runtime_id,
+            resource_id=resource_model.id if resource_model else None,
+            status="running",
+            provider=model.provider,
+            input=input_data,
+            provider_ref={},
         )
+        self._session.add(execution)
+        self._session.flush()
+
+        adapter = self._adapter_for(model.provider, model.endpoint)
+        ctx = dict(context or {})
+        if resource_model is not None:
+            ctx["resource_id"] = str(resource_model.id)
+            ctx["resource_type"] = resource_model.resource_type
+            ctx["resource_external_id"] = resource_model.resource_id
+
+        result = await adapter.execute(
+            self._config_from_model(model, resource=resource_model),
+            input_data,
+            ctx,
+        )
+        result.execution_id = str(execution.id)
+        if not result.provider_ref and isinstance(result.output, dict):
+            # Back-compat if adapter still put ids in output
+            result.provider_ref = {
+                key: result.output.get(key)
+                for key in ("workflow_run_id", "dify_task_id", "task_id")
+                if result.output.get(key)
+            }
+            if "task_id" in result.provider_ref:
+                result.provider_ref["dify_task_id"] = result.provider_ref.pop("task_id")
+
+        execution.status = result.status
+        execution.output = result.output
+        execution.error = result.error
+        execution.provider_ref = result.provider_ref or {}
+        execution.duration_ms = result.duration_ms
+        execution.completed_at = datetime.now(timezone.utc)
+        self._session.add(execution)
+        self._session.commit()
+        return result
 
     def execute_sync(
         self,
@@ -138,5 +353,13 @@ class RuntimeGateway:
         *,
         input_data: dict[str, Any],
         context: dict[str, Any] | None = None,
+        resource_id: UUID | None = None,
     ) -> RuntimeResult:
-        return asyncio.run(self.execute(runtime_id, input_data=input_data, context=context))
+        return asyncio.run(
+            self.execute(
+                runtime_id,
+                input_data=input_data,
+                context=context,
+                resource_id=resource_id,
+            )
+        )

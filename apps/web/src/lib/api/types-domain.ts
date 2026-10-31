@@ -65,9 +65,37 @@ export type Runtime = {
   endpoint?: string | null;
   capabilities: string[];
   status: string;
+  config?: Record<string, unknown>;
   has_api_key?: boolean;
+  resource_count?: number;
   created_at?: string | null;
   updated_at?: string | null;
+};
+
+export type RuntimeResource = {
+  id: string;
+  runtime_id: string;
+  resource_type: string;
+  resource_id: string;
+  name: string;
+  version?: string | null;
+  input_schema: Record<string, unknown>;
+  output_schema: Record<string, unknown>;
+  status: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type RuntimeExecution = {
+  id: string;
+  runtime_id: string;
+  resource_id?: string | null;
+  status: string;
+  provider?: string | null;
+  output?: Record<string, unknown> | null;
+  error?: Record<string, unknown> | null;
+  provider_ref?: Record<string, unknown>;
+  duration_ms?: number | null;
+  created_at?: string | null;
 };
 
 export type KnowledgeSpace = {

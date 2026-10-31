@@ -17,7 +17,6 @@ def normalize_dify_base_url(endpoint: str | None) -> str | None:
     raw = endpoint.strip().rstrip("/")
     if not raw:
         return None
-    # Common paste: http://localhost/v1/workflows/run
     for suffix in (
         "/v1/workflows/run",
         "/v1/chat-messages",
@@ -34,14 +33,24 @@ def normalize_dify_base_url(endpoint: str | None) -> str | None:
     return urlunparse((parsed.scheme, parsed.netloc, "", "", "", "")).rstrip("/")
 
 
-class DifyRuntimeAdapter:
-    """Dify Workflow / App runtime — real HTTP, not Mock.
+def extract_reply_from_outputs(outputs: dict[str, Any]) -> str | None:
+    if isinstance(outputs.get("reply"), str) and outputs["reply"].strip():
+        return outputs["reply"].strip()
+    text = outputs.get("text")
+    if isinstance(text, str) and text.strip():
+        try:
+            import json
 
-    Default execute path matches:
-      POST {base}/v1/workflows/run
-      Authorization: Bearer {api_key}
-      {"inputs": {...}, "response_mode": "blocking", "user": "..."}
-    """
+            parsed = json.loads(text)
+            if isinstance(parsed, dict) and isinstance(parsed.get("reply"), str):
+                return parsed["reply"].strip()
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+class DifyRuntimeAdapter:
+    """Dify Runtime Adapter — connection + workflow execute. Not a workflow editor."""
 
     provider = "dify"
     workflow_path = "/v1/workflows/run"
@@ -62,14 +71,13 @@ class DifyRuntimeAdapter:
     def _build_inputs(
         self, input_data: dict[str, Any], context: dict[str, Any]
     ) -> dict[str, Any]:
-        # Explicit inputs win (Dify Workflow Start 节点变量)
         if isinstance(input_data.get("inputs"), dict):
             return dict(input_data["inputs"])
 
         inputs: dict[str, Any] = {
             key: value
             for key, value in input_data.items()
-            if key not in {"inputs", "response_mode", "user", "task_input"}
+            if key not in {"inputs", "response_mode", "user", "task_input", "resource"}
         }
         task_input = input_data.get("task_input")
         if isinstance(task_input, dict):
@@ -91,7 +99,6 @@ class DifyRuntimeAdapter:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(url, headers=self._headers(runtime_config))
-            # 401/403 也说明服务可达，仅鉴权失败
             reachable = response.status_code < 500
             return {
                 "healthy": reachable and response.status_code < 400,
@@ -129,20 +136,22 @@ class DifyRuntimeAdapter:
                 },
             )
 
-        # Sync TaskEngine 路径使用 blocking；streaming 需单独消费 SSE
+        provider_cfg = dict(runtime_config.extra or {})
+        provider_cfg.update(runtime_config.auth_config or {})
         response_mode = (
             input_data.get("response_mode")
-            or runtime_config.auth_config.get("response_mode")
+            or provider_cfg.get("response_mode")
+            or provider_cfg.get("streaming") and "streaming"
             or "blocking"
         )
-        if response_mode == "streaming":
+        if response_mode == "streaming" or response_mode is True:
             response_mode = "blocking"
 
         user = (
             input_data.get("user")
             or context.get("user_id")
             or context.get("user")
-            or runtime_config.auth_config.get("user")
+            or provider_cfg.get("user")
             or "workos"
         )
         payload = {
@@ -177,31 +186,40 @@ class DifyRuntimeAdapter:
                 data = {"data": data}
             run_data = data.get("data") if isinstance(data.get("data"), dict) else {}
             status = str(run_data.get("status") or data.get("status") or "success")
+            outputs = run_data.get("outputs") or data.get("outputs") or {}
+            if not isinstance(outputs, dict):
+                outputs = {"value": outputs}
+            provider_ref = {
+                "workflow_run_id": data.get("workflow_run_id") or run_data.get("id"),
+                "dify_task_id": data.get("task_id"),
+            }
+            reply = extract_reply_from_outputs(outputs)
+            normalized_output = {
+                "reply": reply,
+                "outputs": outputs,
+                "inputs": payload["inputs"],
+                "raw_status": status,
+            }
             if status in {"failed", "error", "stopped"}:
                 return RuntimeResult(
                     status="error",
                     provider=self.provider,
                     duration_ms=duration_ms,
-                    output=data,
+                    output=normalized_output,
                     error={
                         "code": "DIFY_WORKFLOW_FAILED",
                         "message": run_data.get("error") or status,
                     },
                     raw=data,
+                    provider_ref=provider_ref,
                 )
             return RuntimeResult(
                 status="success",
                 provider=self.provider,
                 duration_ms=duration_ms,
-                output={
-                    "runtime": "dify",
-                    "workflow_run_id": data.get("workflow_run_id") or run_data.get("id"),
-                    "task_id": data.get("task_id"),
-                    "outputs": run_data.get("outputs") or data.get("outputs") or {},
-                    "inputs": payload["inputs"],
-                    "raw_status": status,
-                },
+                output=normalized_output,
                 raw=data,
+                provider_ref=provider_ref,
             )
         except Exception as exc:  # noqa: BLE001
             return RuntimeResult(
@@ -217,7 +235,6 @@ class DifyRuntimeAdapter:
         input_data: dict[str, Any],
         context: dict[str, Any],
     ) -> AsyncIterator[dict[str, Any]]:
-        # 当前统一走 blocking execute；后续可解析 SSE event: workflow_finished
         result = await self.execute(runtime_config, input_data, context)
         yield {
             "event": "runtime.completed",
@@ -225,6 +242,7 @@ class DifyRuntimeAdapter:
             "status": result.status,
             "output": result.output,
             "error": result.error,
+            "provider_ref": result.provider_ref,
         }
 
     async def cancel(self, runtime_config: RuntimeConfig, execution_ref: str) -> bool:

@@ -91,7 +91,9 @@ async def test_dify_workflow_execute_payload() -> None:
 
     assert result.status == "success"
     assert result.output["outputs"]["answer"] == "ok"
-    assert result.output["workflow_run_id"] == "run_1"
+    assert result.provider_ref["workflow_run_id"] == "run_1"
+    assert result.provider_ref.get("dify_task_id") == "task_1"
+    assert "task_id" not in result.output
     call_kwargs = mock_client.post.await_args
     assert call_kwargs.args[0] == "http://localhost/v1/workflows/run"
     body = call_kwargs.kwargs["json"]

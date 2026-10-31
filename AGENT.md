@@ -37,9 +37,20 @@ Sales / Customer Service / SCM / HR / GTM / IPD / Knowledge / Operations / Finan
 
 Agent 绑定 `runtime_id`。reasoning 步骤可走 RuntimeGateway（默认 Mock）。外部 Runtime 通过 Adapter 接入，业务层不直连厂商 SDK。
 
-### Dify Workflow
+### Runtime ≠ Workflow
 
-- 页面 Endpoint 填 **Base URL**（如 `http://localhost`）；也可粘贴完整 `http://localhost/v1/workflows/run`，Adapter 会自动截成 Base。
-- API Key：Dify 应用的 Workflow API Key（`Authorization: Bearer …`）。
-- 执行：`POST {base}/v1/workflows/run`，body 为 `{ inputs, response_mode: "blocking", user }`（与官方 curl 一致；同步执行使用 blocking）。
-- 仅 reasoning 步骤走 Dify；Skill / Tool 仍走本系统 Tool Mesh。
+```text
+Agent → Runtime Gateway → Runtime → RuntimeResource → Dify/Coze/n8n/LangGraph
+```
+
+- **Runtime**：连接 / Credential / Capability / Health / Config / Test / Observability。
+- **RuntimeResource**：登记 Workflow / Bot / Graph（id、type、input_schema…），不是厂商工作流编辑器。
+- Provider 专有字段放 `runtimes.config`（JSONB），不硬编码进主表列。
+- 试跑 = **Runtime Test**；结果为统一 `RuntimeResult`：`execution_id`（WorkOS）+ `provider_ref`（如 Dify `workflow_run_id`），禁止把 Dify task_id 当 WorkOS task_id。
+
+### Dify
+
+- Endpoint：Base URL（如 `http://localhost` / `http://host.docker.internal`）。
+- API Key：Workflow 应用密钥。
+- 执行：`POST {base}/v1/workflows/run`，`{ inputs, response_mode: "blocking", user }`。
+- Agent reasoning 仍可走 Runtime；Skill / Tool 走 Tool Mesh。

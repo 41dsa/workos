@@ -14,7 +14,11 @@ from infrastructure.db.models.agent import (
     AgentVersionModel,
 )
 from infrastructure.db.models.knowledge import KnowledgeSpaceModel
-from infrastructure.db.models.runtime import ModelRegistryModel, RuntimeModel
+from infrastructure.db.models.runtime import (
+    ModelRegistryModel,
+    RuntimeModel,
+    RuntimeResourceModel,
+)
 from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
 from infrastructure.db.models.tool import ToolModel, ToolVersionModel
 from infrastructure.db.session import SessionLocal
@@ -31,6 +35,9 @@ RUNTIME_DIFY_ID = uuid.UUID("55555555-5555-5555-5555-555555555511")
 RUNTIME_COZE_ID = uuid.UUID("55555555-5555-5555-5555-555555555512")
 RUNTIME_N8N_ID = uuid.UUID("55555555-5555-5555-5555-555555555513")
 RUNTIME_LANGGRAPH_ID = uuid.UUID("55555555-5555-5555-5555-555555555514")
+RUNTIME_DIFY_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555521")
+RUNTIME_COZE_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555522")
+RUNTIME_LANGGRAPH_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555524")
 
 TOOL_IDS = {
     "CRM.getCustomer": uuid.UUID("66666666-6666-6666-6666-666666666601"),
@@ -231,12 +238,13 @@ def seed() -> None:
                     provider="custom",
                     endpoint="mock://runtime",
                     auth_config={},
+                    config={},
                     capabilities=["plan", "tool", "stream"],
                     status="active",
                 )
             )
 
-        for runtime_id, name, code, provider, endpoint, capabilities in [
+        for runtime_id, name, code, provider, endpoint, capabilities, config in [
             (
                 RUNTIME_DIFY_ID,
                 "Dify Runtime",
@@ -244,6 +252,7 @@ def seed() -> None:
                 "dify",
                 None,
                 ["agent", "workflow", "rag"],
+                {"streaming": False},
             ),
             (
                 RUNTIME_COZE_ID,
@@ -252,6 +261,7 @@ def seed() -> None:
                 "coze",
                 None,
                 ["agent", "bot"],
+                {"bot_id": None, "user_id": None},
             ),
             (
                 RUNTIME_N8N_ID,
@@ -260,6 +270,7 @@ def seed() -> None:
                 "n8n",
                 None,
                 ["workflow", "integration"],
+                {},
             ),
             (
                 RUNTIME_LANGGRAPH_ID,
@@ -268,6 +279,7 @@ def seed() -> None:
                 "langgraph",
                 None,
                 ["agent", "stateful", "hitl"],
+                {"graph_id": None, "assistant_id": None},
             ),
         ]:
             if session.get(RuntimeModel, runtime_id) is None:
@@ -279,8 +291,72 @@ def seed() -> None:
                         provider=provider,
                         endpoint=endpoint,
                         auth_config={},
+                        config=config,
                         capabilities=capabilities,
                         status="disconnected",
+                    )
+                )
+
+        # Default RuntimeResources (Workflow / Bot / Graph) — not a workflow editor
+        default_resources = [
+            (
+                RUNTIME_DIFY_DEFAULT_RESOURCE_ID,
+                RUNTIME_DIFY_ID,
+                "workflow",
+                "default",
+                "Default Dify Workflow",
+                {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "customer": {"type": "string"},
+                        "product": {"type": "string"},
+                        "quantity": {"type": "number"},
+                    },
+                },
+                {"reply": {"type": "string"}},
+            ),
+            (
+                RUNTIME_COZE_DEFAULT_RESOURCE_ID,
+                RUNTIME_COZE_ID,
+                "bot",
+                "default",
+                "Default Coze Bot",
+                {"type": "object", "properties": {"query": {"type": "string"}}},
+                {"reply": {"type": "string"}},
+            ),
+            (
+                RUNTIME_LANGGRAPH_DEFAULT_RESOURCE_ID,
+                RUNTIME_LANGGRAPH_ID,
+                "graph",
+                "default",
+                "Default LangGraph",
+                {"type": "object", "properties": {"query": {"type": "string"}}},
+                {"reply": {"type": "string"}},
+            ),
+        ]
+        for (
+            resource_uuid,
+            runtime_id,
+            resource_type,
+            external_id,
+            name,
+            input_schema,
+            output_schema,
+        ) in default_resources:
+            if session.get(RuntimeResourceModel, resource_uuid) is None:
+                session.add(
+                    RuntimeResourceModel(
+                        id=resource_uuid,
+                        runtime_id=runtime_id,
+                        resource_type=resource_type,
+                        resource_id=external_id,
+                        name=name,
+                        version="1",
+                        input_schema=input_schema,
+                        output_schema=output_schema,
+                        status="active",
+                        metadata_={},
                     )
                 )
 
