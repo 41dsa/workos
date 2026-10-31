@@ -49,6 +49,33 @@ function inputsStorageKey(runtimeId: string) {
   return `workos.runtime.inputs.${runtimeId}`;
 }
 
+/** 只取工作流业务回复：outputs.reply，或 outputs.text 内嵌 JSON 的 reply。 */
+function extractWorkflowReply(output?: Record<string, unknown> | null): string | null {
+  if (!output) return null;
+  const outputs =
+    output.outputs && typeof output.outputs === "object" && !Array.isArray(output.outputs)
+      ? (output.outputs as Record<string, unknown>)
+      : output;
+
+  if (typeof outputs.reply === "string" && outputs.reply.trim()) {
+    return outputs.reply.trim();
+  }
+
+  const text = outputs.text;
+  if (typeof text === "string" && text.trim()) {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const reply = (parsed as Record<string, unknown>).reply;
+        if (typeof reply === "string" && reply.trim()) return reply.trim();
+      }
+    } catch {
+      /* text 不是 JSON 时不当作 reply */
+    }
+  }
+  return null;
+}
+
 function loadStoredInputs(runtimeId: string): string {
   if (typeof window === "undefined") return DEFAULT_WORKFLOW_INPUTS;
   try {
@@ -378,9 +405,9 @@ export default function RuntimesPage() {
                     {execute.provider ? ` · ${execute.provider}` : ""}
                   </div>
                   {execute.status === "success" ? (
-                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-muted">
-                      {JSON.stringify(execute.output ?? {}, null, 2)}
-                    </pre>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-ink">
+                      {extractWorkflowReply(execute.output) ?? "未找到 reply 字段"}
+                    </p>
                   ) : (
                     <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-danger">
                       {JSON.stringify(execute.error ?? {}, null, 2)}
