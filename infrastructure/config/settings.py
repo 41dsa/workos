@@ -14,6 +14,16 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_prefix: str = "/api/v1"
     debug: bool = True
+    # Local-only Tool playground (POST /dev/tools/execute). Forced off in production/staging.
+    enable_dev_tool_playground: bool = False
+
+    def is_dev_tool_playground_enabled(self) -> bool:
+        env = self.app_env.strip().lower()
+        if env in {"production", "prod", "staging"}:
+            return False
+        if self.enable_dev_tool_playground:
+            return True
+        return env in {"development", "local", "dev"} or self.debug
 
     database_url: str = (
         "postgresql+psycopg://workos:workos@localhost:5433/workos"

@@ -2,6 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
+from fastapi import Query
+
 from apps.api.app.api.v1.schemas.agent_platform import (
     AgentCreateRequest,
     AgentOut,
@@ -11,6 +13,7 @@ from apps.api.app.application.agent_platform_service import AgentPlatformService
 from apps.api.app.common.exceptions import ValidationFailedError
 from apps.api.app.common.response import success_response
 from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
+from domain.agent.catalog import is_agent_visible
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -21,13 +24,18 @@ def list_agents(
     current_user: CurrentUser,
     identity_service: IdentitySvc,
     session: DbSession,
+    include_hidden: bool = Query(
+        default=False,
+        description="Include legacy/hidden agents (sales/scm/shells). Default product list only.",
+    ),
 ) -> dict:
     identity_service.require_permission(current_user, "agent", "read")
     service = AgentPlatformService(session)
-    agents = [
-        AgentOut.model_validate(agent, from_attributes=True).model_dump(mode="json")
-        for agent in service.list_agents()
-    ]
+    agents = []
+    for agent in service.list_agents():
+        if not include_hidden and not is_agent_visible(agent.code):
+            continue
+        agents.append(AgentOut.model_validate(agent, from_attributes=True).model_dump(mode="json"))
     return success_response(agents, request_id=getattr(request.state, "request_id", ""))
 
 

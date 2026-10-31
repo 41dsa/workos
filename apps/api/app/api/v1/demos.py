@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from apps.api.app.api.v1.schemas.demo import DemoRunRequest
 from apps.api.app.common.response import success_response
 from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
-from services.demo_service.service import DEMO_CATALOG, DemoService
+from services.demo_service.service import DemoService
 
 router = APIRouter(prefix="/demos", tags=["demos"])
 
@@ -13,10 +13,12 @@ def list_demos(
     request: Request,
     current_user: CurrentUser,
     identity_service: IdentitySvc,
+    session: DbSession,
+    include_hidden: bool = Query(default=False),
 ) -> dict:
     identity_service.require_permission(current_user, "task", "read")
     return success_response(
-        list(DEMO_CATALOG),
+        DemoService(session).list_demos(include_hidden=include_hidden),
         request_id=getattr(request.state, "request_id", ""),
     )
 

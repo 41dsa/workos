@@ -44,7 +44,14 @@ def test_list_demos(client: TestClient, auth_headers: dict[str, str]) -> None:
     response = client.get("/api/v1/demos", headers=auth_headers)
     assert response.status_code == 200
     codes = {item["code"] for item in response.json()["data"]}
-    assert codes == {"inquiry", "supplier-risk", "knowledge-qa"}
+    assert codes == {"knowledge-qa"}
+    hidden = client.get("/api/v1/demos?include_hidden=true", headers=auth_headers)
+    assert hidden.status_code == 200
+    assert {item["code"] for item in hidden.json()["data"]} == {
+        "inquiry",
+        "supplier-risk",
+        "knowledge-qa",
+    }
 
 
 def test_demo_inquiry_auto_approve(client: TestClient, auth_headers: dict[str, str]) -> None:

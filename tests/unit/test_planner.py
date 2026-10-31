@@ -25,10 +25,10 @@ def test_scm_plan_uses_erp_and_oa() -> None:
     assert plan.steps[-1].tool_code == "OA.notify"
 
 
-def test_knowledge_plan_has_retrieval() -> None:
+def test_knowledge_plan_has_runtime_rag() -> None:
     plan = build_execution_plan(
         task_id="task_kb",
         agent_code="knowledge-agent",
         input_data={"query": "X100 售后政策是什么？"},
     )
-    assert any(step.type == "retrieval" for step in plan.steps)
+    assert [step.type for step in plan.steps] == ["runtime_rag", "skill"]

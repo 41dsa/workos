@@ -1,3 +1,5 @@
+import { isDevToolPlaygroundEnabled } from "@/lib/dev-flags";
+
 export type NavItem = {
   href: string;
   label: string;
@@ -8,7 +10,7 @@ export type NavSection = {
   items: NavItem[];
 };
 
-export const NAV_SECTIONS: NavSection[] = [
+const BASE_NAV_SECTIONS: NavSection[] = [
   {
     title: "工作空间",
     items: [
@@ -45,3 +47,20 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+/** Sidebar sections; local-only Tool playground appended when enabled. */
+export function getNavSections(): NavSection[] {
+  if (!isDevToolPlaygroundEnabled()) {
+    return BASE_NAV_SECTIONS;
+  }
+  return [
+    ...BASE_NAV_SECTIONS,
+    {
+      title: "本地开发",
+      items: [{ href: "/app/dev/tools", label: "工具试跑" }],
+    },
+  ];
+}
+
+/** @deprecated Prefer getNavSections() so local-only items stay gated. */
+export const NAV_SECTIONS: NavSection[] = getNavSections();

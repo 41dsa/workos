@@ -118,8 +118,7 @@ export default function DemosPage() {
         <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          三条验收链路：客户询盘（查系统 + 审批）、供应链风险（事件驱动工作流）、知识问答（检索并带来源）。
-          工具经企业适配器访问模拟 CRM / ERP / OA。
+          当前主推：企业知识问答（Dify RAG / 本地知识回退 + 来源引用）。询盘与供应链 Demo 已隐藏保留。
         </p>
       </section>
 

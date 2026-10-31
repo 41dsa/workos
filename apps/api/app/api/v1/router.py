@@ -7,6 +7,7 @@ from apps.api.app.api.v1 import (
     business,
     business_objects,
     demos,
+    dev_tools,
     events,
     health,
     integrations,
@@ -40,3 +41,4 @@ api_router.include_router(workflows.router)
 api_router.include_router(events.router)
 api_router.include_router(observability.router)
 api_router.include_router(demos.router)
+api_router.include_router(dev_tools.router)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError
 from domain.identity.entities import User
 from infrastructure.db.models.agent import AgentModel
+from domain.agent.catalog import is_demo_listed
 from services.approval_service.service import ApprovalService
 from services.context_service.service import ContextService
 from services.event_engine.service import EventEngine
@@ -54,8 +55,10 @@ class DemoService:
         self._events = EventEngine(session)
         self._observability = ObservabilityService(session)
 
-    def list_demos(self) -> list[dict[str, Any]]:
-        return list(DEMO_CATALOG)
+    def list_demos(self, *, include_hidden: bool = False) -> list[dict[str, Any]]:
+        if include_hidden:
+            return list(DEMO_CATALOG)
+        return [item for item in DEMO_CATALOG if is_demo_listed(str(item["code"]))]
 
     def get_demo(self, code: str) -> dict[str, Any]:
         for item in DEMO_CATALOG:
@@ -226,12 +229,22 @@ class DemoService:
         )
         answer = None
         sources: list[dict[str, Any]] = []
-        output_context = (task.output or {}).get("context") if isinstance(task.output, dict) else None
-        if isinstance(output_context, dict):
-            for value in output_context.values():
-                if isinstance(value, dict) and value.get("answer"):
-                    answer = value.get("answer")
-                    sources = value.get("sources") or []
+        output = task.output if isinstance(task.output, dict) else {}
+        if output.get("summary"):
+            answer = output.get("summary")
+        result = output.get("result") if isinstance(output.get("result"), dict) else {}
+        if result.get("answer"):
+            answer = result.get("answer")
+        if isinstance(output.get("sources"), list):
+            sources = list(output.get("sources") or [])
+        if not answer:
+            # Legacy context-shaped output fallback
+            output_context = output.get("context")
+            if isinstance(output_context, dict):
+                for value in output_context.values():
+                    if isinstance(value, dict) and value.get("answer"):
+                        answer = value.get("answer")
+                        sources = value.get("sources") or []
         timeline = self._tasks.timeline(task.id)
         return {
             "demo": demo,

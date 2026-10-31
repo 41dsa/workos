@@ -65,6 +65,8 @@ services:
       OBJECT_STORAGE_ENDPOINT: http://minio:9000
       CORS_ORIGINS: http://localhost:3000
       SEED_ON_START: ${SEED_ON_START:-0}
+      APP_ENV: development
+      ENABLE_DEV_TOOL_PLAYGROUND: "true"
       # Map user-entered localhost → host gateway inside the API container.
       # 172.17.0.1 is the docker0 bridge (host.docker.internal often 502s for host loopback services on Desktop).
       WORKOS_REWRITE_LOCALHOST: "1"
@@ -126,6 +128,7 @@ services:
     command: ["npm", "run", "dev", "--", "-H", "0.0.0.0", "-p", "3000"]
     environment:
       NEXT_PUBLIC_API_BASE_URL: http://localhost:8002/api/v1
+      NEXT_PUBLIC_ENABLE_DEV_TOOLS: "true"
       NODE_ENV: development
     ports:
       - "3000:3000"

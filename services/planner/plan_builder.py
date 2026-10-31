@@ -93,20 +93,19 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
             ),
         ]
     elif agent_code == "knowledge-agent":
+        # Phase 1: WorkOS orchestrates; Dify Runtime owns RAG + LLM (R1/R2 auto, no forced approval).
         steps = [
-            PlanStep(id="step_1", title="理解问题", type="reasoning", risk_level="R0"),
             PlanStep(
-                id="step_2",
-                title="混合检索知识",
-                type="retrieval",
-                dependencies=["step_1"],
+                id="step_1",
+                title="Dify RAG 检索与生成",
+                type="runtime_rag",
                 risk_level="R1",
             ),
             PlanStep(
-                id="step_3",
-                title="生成带出处的回答",
+                id="step_2",
+                title="整理统一结果与来源",
                 type="skill",
-                dependencies=["step_2"],
+                dependencies=["step_1"],
                 risk_level="R2",
             ),
         ]

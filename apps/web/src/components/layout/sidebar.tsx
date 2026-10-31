@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { NAV_SECTIONS } from "@/components/navigation/nav-items";
+import { getNavSections } from "@/components/navigation/nav-items";
 
 export function Sidebar() {
   const pathname = usePathname();
+  const sections = getNavSections();
 
   return (
     <aside className="flex h-full w-60 flex-none flex-col bg-sidebar px-3 py-4 text-slate-300">
@@ -17,7 +18,7 @@ export function Sidebar() {
         </div>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto">
-        {NAV_SECTIONS.map((section) => (
+        {sections.map((section) => (
           <div key={section.title}>
             <div className="px-3 pb-1 pt-3 text-[10px] uppercase tracking-wider text-slate-500">
               {section.title}

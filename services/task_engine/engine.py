@@ -7,7 +7,9 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from adapters.enterprise.mock_tools import execute_mock_tool
+from adapters.runtime.dify import extract_reply_from_outputs
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError, WorkOSError
+from domain.agent.result_protocol import build_agent_run_result, extract_sources_from_runtime_output
 from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
 from infrastructure.db.models.agent import AgentModel
 from infrastructure.db.repositories.task_repository import TaskRepository
@@ -309,11 +311,13 @@ class TaskEngine:
             model.status = TaskStatus.COMPLETED
             model.completed_at = datetime.now(UTC)
             model.current_step = "已完成"
-            model.output = {
-                "summary": "Task completed",
-                "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
-                "context": context,
-            }
+            model.output = self._finalize_task_output(
+                task_id=task_id,
+                execution_id=execution_id,
+                agent=agent,
+                context=context,
+                steps=steps,
+            )
             execution.status = TaskStatus.COMPLETED
             execution.result = model.output
             execution.completed_at = datetime.now(UTC)
@@ -372,36 +376,18 @@ class TaskEngine:
         if step_type == "skill":
             return self._execute_skill_step(step=step, context=context, agent_code=agent_code)
 
-        if step_type == "retrieval":
-            from services.knowledge_service.service import KnowledgeService
-
-            knowledge = KnowledgeService(self._session)
-            query = str(
-                (context.get("input") or {}).get("query")
-                or (context.get("input") or {}).get("question")
-                or step.get("title")
-                or ""
+        if step_type == "runtime_rag":
+            return self._execute_runtime_rag(
+                step=step,
+                context=context,
+                task_id=task_id,
+                execution_id=execution_id,
+                runtime_id=runtime_id,
+                agent_code=agent_code,
             )
-            hits: list[dict] = []
-            for space in knowledge.list_spaces():
-                for hit in knowledge.search(space.id, query=query, limit=3, mode="hybrid"):
-                    hits.append(
-                        {
-                            "space_id": str(space.id),
-                            "space_name": space.name,
-                            "document_name": hit.document_name,
-                            "content": hit.content,
-                            "score": hit.score,
-                            "method": hit.method,
-                        }
-                    )
-            hits.sort(key=lambda item: item["score"], reverse=True)
-            return {
-                "retrieval": step.get("title"),
-                "status": "completed",
-                "query": query,
-                "hits": hits[:5],
-            }
+
+        if step_type == "retrieval":
+            return self._execute_local_retrieval(step=step, context=context)
 
         if step_type == "reasoning" and runtime_id is not None:
             from services.runtime_gateway.gateway import RuntimeGateway
@@ -446,32 +432,45 @@ class TaskEngine:
         title = str(step.get("title") or "")
         task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
 
-        if agent_code == "knowledge-agent" or "回答" in title or "出处" in title:
-            hits: list[dict] = []
-            for value in context.values():
-                if isinstance(value, dict) and isinstance(value.get("hits"), list):
-                    hits.extend(value["hits"])
-            sources = [
-                {
-                    "document_name": hit.get("document_name"),
-                    "space_name": hit.get("space_name"),
-                    "score": hit.get("score"),
-                    "excerpt": str(hit.get("content") or "")[:180],
-                }
-                for hit in hits[:5]
-            ]
-            top = sources[0] if sources else None
-            answer = (
-                f"根据企业知识库，{task_input.get('query') or task_input.get('question') or '该问题'}："
-                f"{top['excerpt']}"
-                if top
-                else "未检索到足够知识，建议补充售后政策文档。"
+        if agent_code == "knowledge-agent" or "整理统一结果" in title or "回答" in title or "出处" in title:
+            rag = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("kind") == "runtime_rag"
+                ),
+                {},
             )
+            sources = list(rag.get("sources") or [])
+            if not sources:
+                for value in context.values():
+                    if isinstance(value, dict) and isinstance(value.get("hits"), list):
+                        for hit in value["hits"][:5]:
+                            sources.append(
+                                {
+                                    "document_name": hit.get("document_name"),
+                                    "space_name": hit.get("space_name"),
+                                    "score": hit.get("score"),
+                                    "excerpt": str(hit.get("content") or "")[:180],
+                                    "provider": "workos-knowledge",
+                                }
+                            )
+            answer = str(rag.get("reply") or "").strip()
+            if not answer and sources:
+                answer = (
+                    f"根据企业知识库，{task_input.get('query') or task_input.get('question') or '该问题'}："
+                    f"{sources[0].get('excerpt')}"
+                )
+            if not answer:
+                answer = "未检索到足够知识，请检查 Dify 知识库配置或补充文档。"
             return {
                 "skill": title,
                 "status": "completed",
                 "answer": answer,
+                "summary": answer,
                 "sources": sources,
+                "provider": rag.get("provider"),
+                "fallback": rag.get("fallback"),
                 "recommendation": "已生成带来源的回答",
             }
 
@@ -546,6 +545,219 @@ class TaskEngine:
             "status": "completed",
             "recommendation": "已完成",
         }
+
+    def _finalize_task_output(
+        self,
+        *,
+        task_id: UUID,
+        execution_id: UUID,
+        agent: AgentModel | None,
+        context: dict,
+        steps: list[dict],
+    ) -> dict:
+        agent_code = agent.code if agent else None
+        if agent_code == "knowledge-agent":
+            skill_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("answer")
+                ),
+                {},
+            )
+            summary = str(skill_out.get("summary") or skill_out.get("answer") or "知识问答已完成")
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": skill_out.get("answer"),
+                    "provider": skill_out.get("provider"),
+                    "fallback": skill_out.get("fallback"),
+                },
+                actions=[],
+                need_human=False,
+                sources=list(skill_out.get("sources") or []),
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        return build_agent_run_result(
+            run_id=str(execution_id),
+            agent_id=str(agent.id) if agent else None,
+            task_id=str(task_id),
+            status="COMPLETED",
+            summary="Task completed",
+            result={"steps_completed": len([s for s in steps if s.get("status") == "completed"])},
+            need_human=False,
+            sources=[],
+            error=None,
+            extra={"context_keys": list(context.keys())},
+        )
+
+    def _execute_local_retrieval(self, *, step: dict, context: dict) -> dict:
+        from services.knowledge_service.service import KnowledgeService
+
+        knowledge = KnowledgeService(self._session)
+        query = str(
+            (context.get("input") or {}).get("query")
+            or (context.get("input") or {}).get("question")
+            or step.get("title")
+            or ""
+        )
+        hits: list[dict] = []
+        for space in knowledge.list_spaces():
+            for hit in knowledge.search(space.id, query=query, limit=3, mode="hybrid"):
+                hits.append(
+                    {
+                        "space_id": str(space.id),
+                        "space_name": space.name,
+                        "document_name": hit.document_name,
+                        "content": hit.content,
+                        "score": hit.score,
+                        "method": hit.method,
+                    }
+                )
+        hits.sort(key=lambda item: item["score"], reverse=True)
+        return {
+            "retrieval": step.get("title"),
+            "status": "completed",
+            "query": query,
+            "hits": hits[:5],
+        }
+
+    def _execute_runtime_rag(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        task_id: UUID,
+        execution_id: UUID,
+        runtime_id: UUID | None,
+        agent_code: str | None,
+    ) -> dict:
+        task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+        query = str(
+            task_input.get("query")
+            or task_input.get("question")
+            or task_input.get("text")
+            or step.get("title")
+            or ""
+        )
+        timer = perf_counter()
+        started = datetime.now(UTC)
+
+        from infrastructure.db.models.runtime import RuntimeModel
+
+        # Prefer Dify Runtime when agent is bound to dify with a configured endpoint.
+        use_dify = False
+        runtime_model = self._session.get(RuntimeModel, runtime_id) if runtime_id else None
+        if runtime_model is not None and runtime_model.provider == "dify" and runtime_model.endpoint:
+            use_dify = True
+
+        if use_dify and runtime_id is not None:
+            from services.runtime_gateway.gateway import RuntimeGateway
+
+            result = RuntimeGateway(self._session).execute_sync(
+                runtime_id,
+                input_data={
+                    "inputs": {
+                        "query": query,
+                        "question": query,
+                        "user_message": query,
+                    },
+                    "query": query,
+                    "user": str(
+                        context.get("user_id")
+                        or (context.get("user") or {}).get("id")
+                        or "workos"
+                    ),
+                },
+                context={
+                    "agent_code": agent_code,
+                    "step_type": "runtime_rag",
+                    "user_id": str(context.get("user_id") or "workos"),
+                },
+            )
+            duration_ms = int((perf_counter() - timer) * 1000)
+            output = result.output if isinstance(result.output, dict) else {}
+            reply = None
+            if isinstance(output.get("reply"), str):
+                reply = output["reply"]
+            elif isinstance(output.get("outputs"), dict):
+                reply = extract_reply_from_outputs(output["outputs"])
+            sources = extract_sources_from_runtime_output(output)
+            payload = {
+                "kind": "runtime_rag",
+                "status": result.status,
+                "provider": result.provider or "dify",
+                "query": query,
+                "reply": reply,
+                "sources": sources,
+                "fallback": False,
+                "runtime": output,
+                "error": result.error,
+                "duration_ms": duration_ms,
+                "provider_ref": result.provider_ref,
+            }
+            self._repo.add_tool_call(
+                task_id=task_id,
+                execution_id=execution_id,
+                step_id=step.get("id"),
+                tool_code="runtime.dify_rag",
+                status="success" if result.status == "success" else "error",
+                input_data={"query": query},
+                output=payload,
+                error=result.error,
+                duration_ms=duration_ms,
+                started_at=started,
+                completed_at=datetime.now(UTC),
+            )
+            if result.status == "success" and reply:
+                return payload
+            # Fall through to local hybrid when Dify failed or returned empty reply.
+
+        local = self._execute_local_retrieval(step=step, context=context)
+        hits = list(local.get("hits") or [])
+        sources = [
+            {
+                "document_name": hit.get("document_name"),
+                "space_name": hit.get("space_name"),
+                "score": hit.get("score"),
+                "excerpt": str(hit.get("content") or "")[:180],
+                "provider": "workos-knowledge-fallback",
+            }
+            for hit in hits[:5]
+        ]
+        reply = sources[0]["excerpt"] if sources else None
+        duration_ms = int((perf_counter() - timer) * 1000)
+        payload = {
+            "kind": "runtime_rag",
+            "status": "success" if reply else "empty",
+            "provider": "workos-knowledge",
+            "query": query,
+            "reply": reply,
+            "sources": sources,
+            "fallback": True,
+            "hits": hits,
+            "duration_ms": duration_ms,
+        }
+        self._repo.add_tool_call(
+            task_id=task_id,
+            execution_id=execution_id,
+            step_id=step.get("id"),
+            tool_code="runtime.knowledge_fallback",
+            status="success" if reply else "error",
+            input_data={"query": query},
+            output=payload,
+            duration_ms=duration_ms,
+            started_at=started,
+            completed_at=datetime.now(UTC),
+        )
+        return payload
 
     def _require_task_model(self, task_id: UUID):
         model = self._repo.get_task_model(task_id)

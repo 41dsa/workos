@@ -136,12 +136,13 @@ AGENT_DEFS = [
     },
     {
         "id": uuid.UUID("88888888-8888-8888-8888-888888888807"),
-        "name": "知识 Agent",
+        "name": "企业知识 Agent",
         "code": "knowledge-agent",
-        "goal": "企业知识问答并给出引用来源",
+        "goal": "基于企业知识库进行权限内问答，经 Dify RAG 生成回答并引用来源",
         "role": "知识数字员工",
         "department_id": DEPT_OPS_ID,
         "risk_level": "R1",
+        "runtime_id": RUNTIME_DIFY_ID,
         "skill_ids": [SKILL_KNOWLEDGE_QA_ID],
         "tool_codes": [],
         "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
@@ -515,12 +516,15 @@ def seed() -> None:
         session.flush()
 
         for agent_def in AGENT_DEFS:
+            agent_runtime_id = agent_def.get("runtime_id", RUNTIME_MOCK_ID)
             existing_agent = session.get(AgentModel, agent_def["id"])
             if existing_agent is not None:
                 existing_agent.name = agent_def["name"]
                 existing_agent.description = agent_def["goal"]
                 existing_agent.goal = agent_def["goal"]
                 existing_agent.role = agent_def["role"]
+                existing_agent.runtime_id = agent_runtime_id
+                existing_agent.risk_level = agent_def["risk_level"]
                 for tool_code in agent_def["tool_codes"]:
                     _ensure_agent_tool(
                         session,
@@ -537,7 +541,7 @@ def seed() -> None:
                     goal=agent_def["goal"],
                     role=agent_def["role"],
                     department_id=agent_def["department_id"],
-                    runtime_id=RUNTIME_MOCK_ID,
+                    runtime_id=agent_runtime_id,
                     status="published",
                     current_version=1,
                     risk_level=agent_def["risk_level"],
