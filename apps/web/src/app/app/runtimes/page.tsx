@@ -15,13 +15,21 @@ type HealthResult = {
   endpoint?: string;
 };
 
+type ExecuteResult = {
+  status: string;
+  provider?: string | null;
+  output?: Record<string, unknown>;
+  error?: Record<string, unknown> | null;
+  duration_ms?: number | null;
+};
+
 type Draft = {
   endpoint: string;
   api_key: string;
 };
 
 const PROVIDER_HINT: Record<string, string> = {
-  dify: "填 Base URL，如 http://localhost（不要带 /v1/workflows/run）",
+  dify: "Docker API 用 http://host.docker.internal；本机 API 用 http://localhost",
   coze: "例如 https://api.coze.cn",
   n8n: "例如 https://n8n.example.com",
   langgraph: "例如 https://langgraph.example.com",
@@ -34,6 +42,7 @@ export default function RuntimesPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [healthById, setHealthById] = useState<Record<string, HealthResult>>({});
+  const [executeById, setExecuteById] = useState<Record<string, ExecuteResult>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -117,6 +126,11 @@ export default function RuntimesPage() {
       });
       setMessage(`已断开 ${runtime.name}`);
       setError(null);
+      setExecuteById((prev) => {
+        const next = { ...prev };
+        delete next[runtime.id];
+        return next;
+      });
       patchDraft(runtime.id, { endpoint: "", api_key: "" });
       await loadRuntimes();
     } catch (err) {
@@ -131,6 +145,7 @@ export default function RuntimesPage() {
     try {
       const result = await apiClient.post<HealthResult>(`/runtimes/${runtimeId}/health`);
       setHealthById((prev) => ({ ...prev, [runtimeId]: result }));
+      setMessage(result.healthy ? "健康检查通过" : "健康检查未通过，请核对 Endpoint / API Key");
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "健康检查失败");
@@ -139,26 +154,37 @@ export default function RuntimesPage() {
     }
   }
 
-  async function runMockExecute(runtimeId: string) {
-    setBusyId(runtimeId);
+  async function runExecute(runtime: Runtime) {
+    setBusyId(runtime.id);
     try {
-      const result = await apiClient.post<{ status: string; output: { summary?: string } }>(
-        `/runtimes/${runtimeId}/execute`,
-        {
-          input: { query: "处理 ACME 500台 X100 询盘" },
-          context: { agent_code: "sales-agent" },
+      const result = await apiClient.post<ExecuteResult>(`/runtimes/${runtime.id}/execute`, {
+        input: {
+          query: "WorkOS 连接测试：请简单回复收到",
+          task_input: { source: "runtimes-page", test: true },
         },
-      );
-      setHealthById((prev) => ({
-        ...prev,
-        [runtimeId]: {
-          healthy: result.status === "success",
-          message: result.output?.summary ?? result.status,
+        context: {
+          agent_code: "sales-agent",
+          user_id: user?.username || user?.id || "allen",
         },
-      }));
-      setError(null);
+      });
+      setExecuteById((prev) => ({ ...prev, [runtime.id]: result }));
+      if (result.status === "success") {
+        setMessage(
+          `${runtime.name} 试跑成功` +
+            (result.duration_ms != null ? `（${result.duration_ms}ms）` : ""),
+        );
+        setError(null);
+      } else {
+        const detail =
+          (result.error?.message as string) ||
+          (result.error?.body as string) ||
+          JSON.stringify(result.error || {});
+        setError(`${runtime.name} 试跑失败：${detail}`);
+        setMessage(null);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "执行失败");
+      setError(err instanceof Error ? err.message : "试跑失败");
+      setMessage(null);
     } finally {
       setBusyId(null);
     }
@@ -179,7 +205,10 @@ export default function RuntimesPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">运行时</h1>
         <p className="mt-1 text-sm text-muted">
-          在此填写 Endpoint / API Key 接入 Dify、Coze、n8n、LangGraph；再在 Agent Studio 绑定到 Agent。
+          配置 Endpoint / API Key 后，点「试跑工作流」会真实调用 Dify
+          <code className="mx-1">/v1/workflows/run</code>
+          。Docker 下 Dify 在宿主机时 Endpoint 用
+          <code className="mx-1">http://host.docker.internal</code>。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -187,9 +216,12 @@ export default function RuntimesPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {runtimes.map((runtime) => {
           const health = healthById[runtime.id];
+          const execute = executeById[runtime.id];
           const isMock = runtime.code === "mock-runtime";
           const editing = editingId === runtime.id;
           const draft = draftFor(runtime);
+          const canExecute =
+            isMock || (Boolean(runtime.endpoint) && runtime.status === "active");
           return (
             <div key={runtime.id} className="border border-line bg-panel p-4">
               <div className="flex items-start justify-between gap-3">
@@ -221,6 +253,25 @@ export default function RuntimesPage() {
                   健康：{health.healthy ? "OK" : "不可用"}
                   {health.message ? ` — ${health.message}` : ""}
                 </p>
+              ) : null}
+
+              {execute ? (
+                <div className="mt-3 border border-line bg-white p-3 text-xs">
+                  <div className="font-medium text-ink">
+                    试跑结果：{execute.status === "success" ? "成功" : "失败"}
+                    {execute.duration_ms != null ? ` · ${execute.duration_ms}ms` : ""}
+                    {execute.provider ? ` · ${execute.provider}` : ""}
+                  </div>
+                  {execute.status === "success" ? (
+                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-muted">
+                      {JSON.stringify(execute.output ?? {}, null, 2)}
+                    </pre>
+                  ) : (
+                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-danger">
+                      {JSON.stringify(execute.error ?? {}, null, 2)}
+                    </pre>
+                  )}
+                </div>
               ) : null}
 
               {editing ? (
@@ -305,16 +356,23 @@ export default function RuntimesPage() {
                 >
                   健康检查
                 </button>
-                {isMock ? (
-                  <button
-                    type="button"
-                    className="border border-line bg-ink px-3 py-1.5 text-xs text-white disabled:opacity-60"
-                    disabled={busyId === runtime.id}
-                    onClick={() => void runMockExecute(runtime.id)}
-                  >
-                    试跑 Mock
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="border border-line bg-ink px-3 py-1.5 text-xs text-white disabled:opacity-60"
+                  disabled={busyId === runtime.id || !canExecute}
+                  onClick={() => void runExecute(runtime)}
+                  title={
+                    canExecute
+                      ? "真实调用 Runtime execute"
+                      : "请先配置并保存 Endpoint / API Key"
+                  }
+                >
+                  {isMock
+                    ? "试跑 Mock"
+                    : runtime.provider === "dify"
+                      ? "试跑工作流"
+                      : "试跑执行"}
+                </button>
                 {!isMock && runtime.endpoint ? (
                   <button
                     type="button"

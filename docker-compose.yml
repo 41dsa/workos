@@ -54,6 +54,9 @@ services:
       OBJECT_STORAGE_ENDPOINT: http://minio:9000
       CORS_ORIGINS: http://localhost:3000
       SEED_ON_START: ${SEED_ON_START:-0}
+    # Reach Dify/n8n on the host machine from containers.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Host 8002 avoids conflict with other local apps on 8000.
     ports:
       - "8002:8000"
