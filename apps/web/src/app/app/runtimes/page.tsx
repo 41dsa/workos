@@ -515,11 +515,11 @@ export default function RuntimesPage() {
                             selectedResourceId === resource.id
                               ? "border-ink bg-surface"
                               : "border-line bg-white"
-                          } ${resource.status !== "active" ? "opacity-60" : ""}`}
+                          }`}
                         >
                           <button
                             type="button"
-                            className="w-full text-left"
+                            className={`w-full text-left ${resource.status !== "active" ? "opacity-60" : ""}`}
                             onClick={() => setSelectedResourceId(resource.id)}
                           >
                             <div className="font-medium">{resource.name}</div>
@@ -544,7 +544,7 @@ export default function RuntimesPage() {
                           ) : (
                             <button
                               type="button"
-                              className="mt-2 text-xs text-ink underline"
+                              className="mt-2 text-xs font-medium text-ink underline"
                               disabled={busy}
                               onClick={() => void setResourceStatus(resource, "active")}
                             >

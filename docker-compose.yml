@@ -103,8 +103,11 @@ services:
     build:
       context: .
       dockerfile: infra/docker/Dockerfile.web
+    # Dev server so bind-mounted source changes show without rebuilding .next.
+    command: ["npm", "run", "dev", "--", "-H", "0.0.0.0", "-p", "3000"]
     environment:
       NEXT_PUBLIC_API_BASE_URL: http://localhost:8002/api/v1
+      NODE_ENV: development
     ports:
       - "3000:3000"
     depends_on:
@@ -112,7 +115,7 @@ services:
     volumes:
       - ./apps/web:/app
       - /app/node_modules
-      - /app/.next
+      # Do not persist a production .next volume — it hid source updates (e.g. 启用 button).
 
 volumes:
   postgres_data:
