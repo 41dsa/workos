@@ -67,11 +67,11 @@ const DEFAULT_TEST_INPUTS = `{
 }`;
 
 const PROVIDER_HINT: Record<string, string> = {
-  dify: "http://host.docker.internal 或 http://localhost",
-  coze: "https://api.coze.cn",
-  n8n: "https://n8n.example.com",
-  langgraph: "https://langgraph.example.com",
-  custom: "mock://runtime",
+  dify: "填写你的 Dify Base URL，例如 https://api.dify.ai",
+  coze: "填写你的 Coze API 地址",
+  n8n: "填写你的 n8n 地址",
+  langgraph: "填写你的 LangGraph 地址",
+  custom: "mock://runtime 或自定义地址",
 };
 
 function extractReply(output?: Record<string, unknown> | null): string | null {
@@ -427,7 +427,9 @@ export default function RuntimesPage() {
               {tab === "连接" ? (
                 <div className="space-y-3 text-sm">
                   <label className="block">
-                    <span className="text-xs text-muted">Endpoint</span>
+                    <span className="text-xs text-muted">
+                      {selected.provider === "dify" ? "Dify 地址（Base URL）" : "服务地址"}
+                    </span>
                     <input
                       className="mt-1 w-full border border-line bg-white px-3 py-2"
                       placeholder={PROVIDER_HINT[selected.provider] ?? "https://…"}
@@ -437,6 +439,11 @@ export default function RuntimesPage() {
                       }
                     />
                   </label>
+                  <p className="text-xs text-muted">
+                    {selected.provider === "dify"
+                      ? "请输入实际可访问的 Dify 服务地址，系统不会改写或替换该地址；健康检查按你填写的地址探测。"
+                      : "请输入实际可访问的服务地址；健康检查按你填写的地址探测。"}
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

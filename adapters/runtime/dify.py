@@ -93,7 +93,7 @@ class DifyRuntimeAdapter:
             return {
                 "healthy": False,
                 "provider": self.provider,
-                "message": "endpoint 未配置；请填 Dify Base URL，如 http://localhost",
+                "message": "未配置 Dify 地址；请在连接页填写你的 Dify Base URL",
             }
         url = f"{base}{self.health_path}"
         try:
@@ -116,7 +116,10 @@ class DifyRuntimeAdapter:
                 "provider": self.provider,
                 "endpoint": url,
                 "base_url": base,
-                "message": str(exc),
+                "message": (
+                    f"无法连接你填写的 Dify 地址 {base}：{exc}。"
+                    "请确认该地址对运行 WorkOS API 的环境可达（系统不会改写你输入的地址）。"
+                ),
             }
 
     async def execute(
@@ -132,7 +135,7 @@ class DifyRuntimeAdapter:
                 provider=self.provider,
                 error={
                     "code": "RUNTIME_NOT_CONFIGURED",
-                    "message": "Dify endpoint 未配置，请填 http://localhost 这类 Base URL",
+                    "message": "Dify 地址未配置，请在连接页填写你的 Dify Base URL",
                 },
             )
 
