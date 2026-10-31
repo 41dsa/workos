@@ -46,16 +46,11 @@ export default function AgentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
-          <p className="mt-1 text-sm text-muted">
-            当前可见：客服、知识、数据分析 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
-          </p>
-        </div>
-        <Link href="/app/studio/skills" className="border border-ink bg-ink px-4 py-2 text-sm text-white">
-          打开 Agent Studio
-        </Link>
+      <div>
+        <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
+        <p className="mt-1 text-sm text-muted">
+          当前可见：客服、知识、数据分析 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
+        </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
