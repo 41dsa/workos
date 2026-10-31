@@ -67,11 +67,11 @@ const DEFAULT_TEST_INPUTS = `{
 }`;
 
 const PROVIDER_HINT: Record<string, string> = {
-  dify: "Docker：http://host.docker.internal ；本机：http://localhost",
-  coze: "例如 https://api.coze.cn",
-  n8n: "例如 https://n8n.example.com",
-  langgraph: "例如 https://langgraph.example.com",
-  custom: "Mock：mock://runtime",
+  dify: "http://host.docker.internal 或 http://localhost",
+  coze: "https://api.coze.cn",
+  n8n: "https://n8n.example.com",
+  langgraph: "https://langgraph.example.com",
+  custom: "mock://runtime",
 };
 
 function extractReply(output?: Record<string, unknown> | null): string | null {
@@ -254,7 +254,7 @@ export default function RuntimesPage() {
     const name = newResource.name.trim();
     const resourceId = newResource.resource_id.trim();
     if (!name || !resourceId) {
-      setError("请填写资源名称与外部 resource_id（如 Dify App/Workflow 标识）");
+      setError("请填写名称与 resource_id");
       return;
     }
     setBusy(true);
@@ -331,11 +331,11 @@ export default function RuntimesPage() {
       setTestResult(result);
       setTab("测试");
       if (result.status === "success") {
-        setMessage(`Runtime Test 成功 · execution_id=${result.execution_id ?? "—"}`);
-        setError(null);
-      } else {
-        setError(`Runtime Test 失败：${JSON.stringify(result.error ?? {})}`);
-      }
+      setMessage("试跑成功");
+      setError(null);
+    } else {
+      setError(`试跑失败：${JSON.stringify(result.error ?? {})}`);
+    }
       await loadExecutions(selected.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "试跑失败");
@@ -358,10 +358,6 @@ export default function RuntimesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">运行时</h1>
-        <p className="mt-1 text-sm text-muted">
-          Runtime ≠ Workflow。此处管理 Dify / Coze / n8n / LangGraph 的连接、能力、资源与 Runtime
-          Test；不编辑厂商工作流图。
-        </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {message ? <p className="text-sm text-muted">{message}</p> : null}
@@ -422,7 +418,6 @@ export default function RuntimesPage() {
 
               {tab === "连接" ? (
                 <div className="space-y-3 text-sm">
-                  <p className="text-muted">Connection：Endpoint 与连通状态。</p>
                   <label className="block">
                     <span className="text-xs text-muted">Endpoint</span>
                     <input
@@ -467,7 +462,6 @@ export default function RuntimesPage() {
 
               {tab === "能力" ? (
                 <div className="space-y-2 text-sm">
-                  <p className="text-muted">Capabilities（只读，来自 Runtime 注册）。</p>
                   <div className="flex flex-wrap gap-2">
                     {(selected.capabilities || []).map((cap) => (
                       <span key={cap} className="border border-line px-2 py-1 text-xs">
@@ -502,13 +496,9 @@ export default function RuntimesPage() {
 
               {tab === "资源" ? (
                 <div className="space-y-4 text-sm">
-                  <p className="text-muted">
-                    一个 Runtime 可挂多条 Resource（Workflow A/B/C）。每条可单独配置 API
-                    Key（Dify 每个应用一把 Key）。此处只登记，不编辑厂商工作流图。
-                  </p>
                   <div className="space-y-2">
                     {resources.length === 0 ? (
-                      <p className="text-muted">暂无资源，请在下方登记。</p>
+                      <p className="text-muted">暂无资源</p>
                     ) : (
                       resources.map((resource) => (
                         <div
@@ -555,7 +545,7 @@ export default function RuntimesPage() {
                       <span className="text-muted">名称</span>
                       <input
                         className="mt-1 w-full border border-line px-2 py-1.5"
-                        placeholder="例如：客服工单 Workflow"
+                        placeholder="资源名称"
                         value={newResource.name}
                         onChange={(event) =>
                           setNewResource((prev) => ({ ...prev, name: event.target.value }))
@@ -586,7 +576,7 @@ export default function RuntimesPage() {
                         <span className="text-muted">外部 resource_id</span>
                         <input
                           className="mt-1 w-full border border-line px-2 py-1.5"
-                          placeholder="唯一标识，如 after-sales-wf"
+                          placeholder="resource_id"
                           value={newResource.resource_id}
                           onChange={(event) =>
                             setNewResource((prev) => ({
@@ -598,9 +588,7 @@ export default function RuntimesPage() {
                       </label>
                     </div>
                     <label className="block text-xs">
-                      <span className="text-muted">
-                        本资源 API Key（可选；Dify 多应用时每条 Workflow 各自一把）
-                      </span>
+                      <span className="text-muted">API Key（可选）</span>
                       <input
                         type="password"
                         className="mt-1 w-full border border-line px-2 py-1.5"
@@ -625,10 +613,6 @@ export default function RuntimesPage() {
 
               {tab === "配置" ? (
                 <div className="space-y-3 text-sm">
-                  <p className="text-muted">
-                    Provider-specific configuration（JSON，存 runtimes.config，非主表硬编码字段）。
-                    Dify: streaming；Coze: bot_id / user_id；LangGraph: graph_id / assistant_id。
-                  </p>
                   <textarea
                     className="h-48 w-full border border-line bg-white px-3 py-2 font-mono text-xs"
                     value={draft.config_json}
@@ -650,9 +634,6 @@ export default function RuntimesPage() {
 
               {tab === "凭证" ? (
                 <div className="space-y-3 text-sm">
-                  <p className="text-muted">
-                    Credentials：只存 secret reference（auth_config），页面不回显明文。
-                  </p>
                   <p className="text-xs text-muted">
                     API Key：{selected.has_api_key ? "已配置" : "未配置"}
                   </p>
@@ -683,12 +664,8 @@ export default function RuntimesPage() {
 
               {tab === "测试" ? (
                 <div className="space-y-3 text-sm">
-                  <p className="text-muted">
-                    Runtime Test：对选定 Resource 发起一次受控执行（经 Runtime Gateway / Adapter），不是
-                    Workflow 编辑器。
-                  </p>
                   <label className="block">
-                    <span className="text-xs text-muted">Resource</span>
+                    <span className="text-xs text-muted">资源</span>
                     <select
                       className="mt-1 w-full border border-line bg-white px-3 py-2"
                       value={selectedResourceId}
@@ -700,12 +677,9 @@ export default function RuntimesPage() {
                         </option>
                       ))}
                     </select>
-                    {activeResources.length === 0 ? (
-                      <p className="mt-1 text-xs text-muted">请先在「资源」页登记至少一条</p>
-                    ) : null}
                   </label>
                   <label className="block">
-                    <span className="text-xs text-muted">inputs（对齐 Dify curl inputs）</span>
+                    <span className="text-xs text-muted">inputs</span>
                     <textarea
                       className="mt-1 h-36 w-full border border-line bg-white px-3 py-2 font-mono text-xs"
                       value={testInputs}
@@ -727,16 +701,13 @@ export default function RuntimesPage() {
                     disabled={busy || selected.status !== "active"}
                     onClick={() => void runRuntimeTest()}
                   >
-                    运行 Runtime Test
+                    试跑
                   </button>
                   {testResult ? (
                     <div className="border border-line bg-white p-3 text-xs">
                       <div className="font-medium text-ink">
                         {testResult.status === "success" ? "成功" : "失败"}
                         {testResult.duration_ms != null ? ` · ${testResult.duration_ms}ms` : ""}
-                        {testResult.execution_id
-                          ? ` · WorkOS execution_id=${testResult.execution_id}`
-                          : ""}
                       </div>
                       {testResult.status === "success" ? (
                         <p className="mt-2 whitespace-pre-wrap text-sm text-ink">
@@ -747,13 +718,6 @@ export default function RuntimesPage() {
                           {JSON.stringify(testResult.error ?? {}, null, 2)}
                         </pre>
                       )}
-                      {testResult.provider_ref &&
-                      Object.keys(testResult.provider_ref).length > 0 ? (
-                        <p className="mt-2 text-muted">
-                          provider_ref（非 WorkOS task_id）：{" "}
-                          {JSON.stringify(testResult.provider_ref)}
-                        </p>
-                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -791,15 +755,10 @@ export default function RuntimesPage() {
                           {extractReply(item.output) ||
                             (item.error ? JSON.stringify(item.error) : "—")}
                         </p>
-                        {item.provider_ref && Object.keys(item.provider_ref).length > 0 ? (
-                          <p className="mt-1 text-muted">
-                            provider_ref: {JSON.stringify(item.provider_ref)}
-                          </p>
-                        ) : null}
                       </div>
                     ))}
                     {!executions?.items?.length ? (
-                      <p className="text-muted">暂无 Runtime Execution 记录</p>
+                      <p className="text-muted">暂无执行记录</p>
                     ) : null}
                   </div>
                 </div>
