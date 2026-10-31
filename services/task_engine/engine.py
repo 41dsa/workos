@@ -474,6 +474,32 @@ class TaskEngine:
                 "recommendation": "已生成带来源的回答",
             }
 
+        if agent_code == "research-agent" or "研究报告" in title:
+            from services.research.service import ResearchService
+
+            search_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "web_search"
+                ),
+                {},
+            )
+            query = str(
+                task_input.get("query")
+                or task_input.get("question")
+                or task_input.get("text")
+                or search_out.get("query")
+                or ""
+            ).strip()
+            composed = ResearchService().compose_report(query=query or "研究主题", search_payload=search_out)
+            return {
+                "skill": title,
+                "status": "completed",
+                **composed,
+                "recommendation": (composed.get("recommendations") or ["已完成"])[0],
+            }
+
         if agent_code == "data-agent" or "分析结论" in title:
             order_stats = next(
                 (
@@ -700,6 +726,37 @@ class TaskEngine:
                 result={
                     "answer": skill_out.get("answer") or summary,
                     "metrics": skill_out.get("metrics") or {},
+                    "recommendations": recommendations,
+                },
+                actions=[{"type": "recommendation", "text": item} for item in recommendations],
+                need_human=False,
+                sources=list(skill_out.get("sources") or []),
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        if agent_code == "research-agent":
+            skill_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and (value.get("report") or value.get("sources"))
+                ),
+                {},
+            )
+            summary = str(skill_out.get("summary") or skill_out.get("answer") or "研究报告已完成")
+            recommendations = list(skill_out.get("recommendations") or [])
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": skill_out.get("answer") or summary,
+                    "report": skill_out.get("report") or {},
+                    "provider": skill_out.get("provider"),
                     "recommendations": recommendations,
                 },
                 actions=[{"type": "recommendation", "text": item} for item in recommendations],

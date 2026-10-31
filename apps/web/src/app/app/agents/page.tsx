@@ -49,7 +49,7 @@ export default function AgentsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
         <p className="mt-1 text-sm text-muted">
-          当前可见：客服、知识、数据分析 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
+          当前可见：客服、知识、数据分析、研究 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -75,6 +75,9 @@ export default function AgentsPage() {
                   ) : null}
                   {agent.code === "knowledge-agent" ? (
                     <div className="mt-2 text-xs text-primary">企业知识 · Dify RAG</div>
+                  ) : null}
+                  {agent.code === "research-agent" ? (
+                    <div className="mt-2 text-xs text-primary">竞品研究 · web_search</div>
                   ) : null}
                 </div>
                 <StatusBadge status={agent.status} />

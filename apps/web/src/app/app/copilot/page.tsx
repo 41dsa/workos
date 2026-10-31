@@ -66,13 +66,16 @@ export default function CopilotPage() {
       const selected = agents.find((item) => item.id === agentId);
       const isKnowledge = /售后|政策|什么/.test(prompt);
       const isData = /统计|销售|订单量|工单|物流滞留|数据分析|汇总/.test(prompt);
+      const isResearch = /竞品|市场研究|调研|对比.*市场|web.?search/i.test(prompt);
       const resolvedAgent =
         agents.find((item) =>
           isKnowledge
             ? item.code === "knowledge-agent"
-            : isData
-              ? item.code === "data-agent"
-              : item.code === selected?.code,
+            : isResearch
+              ? item.code === "research-agent"
+              : isData
+                ? item.code === "data-agent"
+                : item.code === selected?.code,
         ) ?? selected;
 
       const contextData = await apiClient.post<ContextBuild>("/context/build", {

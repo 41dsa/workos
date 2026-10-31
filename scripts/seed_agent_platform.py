@@ -54,7 +54,9 @@ SKILL_INQUIRE_QUOTE_ID = uuid.UUID("77777777-7777-7777-7777-777777777701")
 SKILL_KNOWLEDGE_QA_ID = uuid.UUID("77777777-7777-7777-7777-777777777702")
 SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
 SKILL_DATA_ANALYSIS_ID = uuid.UUID("77777777-7777-7777-7777-777777777704")
+SKILL_RESEARCH_ID = uuid.UUID("77777777-7777-7777-7777-777777777705")
 DATA_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888810")
+RESEARCH_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888811")
 
 AGENT_DEFS = [
     {
@@ -182,6 +184,18 @@ AGENT_DEFS = [
         "department_id": DEPT_OPS_ID,
         "risk_level": "R2",
         "skill_ids": [SKILL_DATA_ANALYSIS_ID],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": RESEARCH_AGENT_ID,
+        "name": "研究 Agent",
+        "code": "research-agent",
+        "goal": "公开网页检索竞品/市场信息，整理带来源的研究报告（R1/R2 自动）",
+        "role": "研究数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R2",
+        "skill_ids": [SKILL_RESEARCH_ID],
         "tool_codes": [],
         "knowledge_ids": [],
     },
@@ -546,6 +560,33 @@ def seed() -> None:
                 SkillVersionModel(
                     id=uuid.uuid4(),
                     skill_id=SKILL_DATA_ANALYSIS_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+
+        if session.get(SkillModel, SKILL_RESEARCH_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_RESEARCH_ID,
+                    name="竞品市场研究",
+                    code="competitor-market-research",
+                    description="基于公开检索结果整理研究报告与来源",
+                    input_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+                    output_schema={"type": "object"},
+                    risk_level="R2",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_RESEARCH_ID,
                     version=1,
                     input_schema={},
                     output_schema={},

@@ -52,6 +52,14 @@ DEMO_CATALOG: list[dict[str, Any]] = [
         "systems": ["cs-orders", "cs-tickets", "cs-logistics"],
         "prompt": "统计本周订单量、销售额和物流滞留情况",
     },
+    {
+        "code": "competitor-research",
+        "name": "Demo 5：竞品市场研究",
+        "description": "研究 Agent → web_search 真实检索 → 整理带来源的研究报告（R1/R2，无审批）",
+        "agent_code": "research-agent",
+        "systems": ["web-search"],
+        "prompt": "智能电热水壶竞品市场要点与对比",
+    },
 ]
 
 
@@ -90,6 +98,8 @@ class DemoService:
             return self._run_knowledge_qa(demo, user=user)
         if code == "ops-analytics":
             return self._run_ops_analytics(demo, user=user)
+        if code == "competitor-research":
+            return self._run_competitor_research(demo, user=user)
         raise ValidationFailedError(f"不支持的 Demo: {code}")
 
     def _agent_by_code(self, code: str) -> AgentModel:
@@ -313,4 +323,46 @@ class DemoService:
                 {event.get("kind") for event in timeline if event.get("kind")}
             ),
             "next_steps": ["打开 Task Timeline 查看统计 Tools", "业务中心 → 运营分析 看指标面板"],
+        }
+
+    def _run_competitor_research(self, demo: dict[str, Any], *, user: User) -> dict[str, Any]:
+        agent = self._agent_by_code("research-agent")
+        task = self._tasks.create_task(
+            title=demo["prompt"],
+            user_id=user.id,
+            agent_id=agent.id,
+            description="Stage17 Demo 5 竞品市场研究",
+            risk_level="R2",
+            input_data={
+                "query": demo["prompt"],
+                "demo": "competitor-research",
+            },
+            auto_start=True,
+        )
+        output = task.output if isinstance(task.output, dict) else {}
+        result = output.get("result") if isinstance(output.get("result"), dict) else {}
+        answer = result.get("answer") or output.get("summary")
+        sources = list(output.get("sources") or [])
+        timeline = self._tasks.timeline(task.id)
+        tool_codes = [
+            event.get("tool_code")
+            for event in timeline
+            if event.get("kind") == "tool_call" and event.get("tool_code")
+        ]
+        return {
+            "demo": demo,
+            "status": "completed" if task.status == "COMPLETED" else task.status,
+            "task_id": str(task.id),
+            "task_status": task.status,
+            "agent_code": agent.code,
+            "answer": answer,
+            "sources": sources,
+            "report": result.get("report"),
+            "recommendations": list(result.get("recommendations") or []),
+            "tool_codes": tool_codes,
+            "systems_touched": ["web-search"],
+            "timeline_kinds": sorted(
+                {event.get("kind") for event in timeline if event.get("kind")}
+            ),
+            "next_steps": ["打开 Task 查看研究报告与 sources"],
         }

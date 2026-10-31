@@ -122,3 +122,10 @@ Status: Done
 
 - AnalyticsService/Repository 聚合 orders/sales/tickets/logistics/customers；Tools + `/business/analytics/*`；Seed 扩样例 + data-agent（可见，R1/R2）；Planner 4 tool + skill；统一输出含 metrics。
 - 验收：`test_data_agent_phase2` + planner/catalog 单测；Task COMPLETED 且 timeline 含统计 Tools。
+
+## Stage 17 — 竞品研究 Agent Phase3（web_search）
+
+Status: Done
+
+- `adapters/search` DuckDuckGo/Tavily 真实 HTTP；`web_search` Tool → ResearchService；`research-agent` Seed/Planner（R1/R2）；报告写入 Task.output + sources；Demo `competitor-research`。
+- 验收：`test_web_search` + `test_research_agent_phase3`；Task COMPLETED，timeline 含 `web_search`。

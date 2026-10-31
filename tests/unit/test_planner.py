@@ -46,3 +46,13 @@ def test_data_agent_plan_uses_stats_tools() -> None:
     assert plan.steps[3].tool_code == "query_logistics_statistics"
     assert all(step.risk_level in {"R1", "R2"} for step in plan.steps)
 
+
+def test_research_agent_plan_uses_web_search() -> None:
+    plan = build_execution_plan(
+        task_id="task_research",
+        agent_code="research-agent",
+        input_data={"query": "竞品市场"},
+    )
+    assert [step.type for step in plan.steps] == ["tool", "skill"]
+    assert plan.steps[0].tool_code == "web_search"
+

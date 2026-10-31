@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
 
+    # web_search: duckduckgo (default, no key) | tavily (needs tavily_api_key)
+    web_search_provider: str = "duckduckgo"
+    tavily_api_key: str = ""
+
     cors_origins: str = "http://localhost:3000"
 
 

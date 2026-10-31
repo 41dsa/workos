@@ -22,24 +22,23 @@ def execute_mock_tool(
     from services.analytics.tools import TOOL_CODES as ANALYTICS_TOOL_CODES
     from services.analytics.tools import execute_analytics_tool
     from services.customer_service.tools import TOOL_CODES, execute_customer_service_tool
+    from services.research.tools import TOOL_CODES as RESEARCH_TOOL_CODES
+    from services.research.tools import execute_research_tool
+
+    merged_input = {**task_input, **{k: v for k, v in input_data.items() if k != "context"}}
 
     if tool_code in TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
-        return execute_customer_service_tool(
-            tool_code,
-            {**task_input, **{k: v for k, v in input_data.items() if k != "context"}},
-            session=session,
-        )
+        return execute_customer_service_tool(tool_code, merged_input, session=session)
 
     if tool_code in ANALYTICS_TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
-        return execute_analytics_tool(
-            tool_code,
-            {**task_input, **{k: v for k, v in input_data.items() if k != "context"}},
-            session=session,
-        )
+        return execute_analytics_tool(tool_code, merged_input, session=session)
+
+    if tool_code in RESEARCH_TOOL_CODES:
+        return execute_research_tool(tool_code, merged_input)
 
     if session is not None:
         enriched = _try_business_object_read(tool_code, task_input, session)

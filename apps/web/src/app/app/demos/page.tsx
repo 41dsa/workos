@@ -19,6 +19,7 @@ const SYSTEM_LABEL: Record<string, string> = {
   "cs-orders": "客服订单表",
   "cs-tickets": "客服工单表",
   "cs-logistics": "客服物流表",
+  "web-search": "公开网页检索",
 };
 
 const DEMO_CODE_LABEL: Record<string, string> = {
@@ -26,6 +27,7 @@ const DEMO_CODE_LABEL: Record<string, string> = {
   "supplier-risk": "供应链风险",
   "knowledge-qa": "知识问答",
   "ops-analytics": "运营数据分析",
+  "competitor-research": "竞品市场研究",
 };
 
 function formatSystems(systems: string[]): string {
@@ -129,8 +131,7 @@ export default function DemosPage() {
         <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          当前主推：知识问答、运营数据分析。询盘与供应链 Demo 已隐藏保留，可在 AI 员工中打开数据分析
-          Agent。
+          当前主推：知识问答、运营数据分析、竞品研究。询盘与供应链 Demo 已隐藏保留。
         </p>
       </section>
 

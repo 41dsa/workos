@@ -17,6 +17,7 @@ from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
 from infrastructure.config.settings import get_settings
 from services.analytics.tools import TOOL_CODES as ANALYTICS_TOOL_CODES
 from services.customer_service.tools import TOOL_CODES as CS_TOOL_CODES
+from services.research.tools import TOOL_CODES as RESEARCH_TOOL_CODES
 
 router = APIRouter(prefix="/dev/tools", tags=["dev-tools"])
 
@@ -41,6 +42,7 @@ SAMPLE_INPUTS: dict[str, dict[str, Any]] = {
     "query_ticket_statistics": {},
     "query_logistics_statistics": {},
     "query_customer_statistics": {},
+    "web_search": {"query": "electric kettle market competitors", "limit": 5},
     "CRM.getCustomer": {"customer": "ACME"},
     "ERP.getProduct": {"product": "X100"},
     "ERP.getInventory": {"product": "X100"},
@@ -70,10 +72,17 @@ def list_dev_tools(
         item["sample_input"] = SAMPLE_INPUTS.get(tool.code, {})
         item["is_customer_service"] = tool.code in CS_TOOL_CODES
         item["is_analytics"] = tool.code in ANALYTICS_TOOL_CODES
+        item["is_research"] = tool.code in RESEARCH_TOOL_CODES
         tools.append(item)
     tools.sort(
         key=lambda row: (
-            0 if row.get("is_customer_service") else 1 if row.get("is_analytics") else 2,
+            0
+            if row.get("is_customer_service")
+            else 1
+            if row.get("is_analytics")
+            else 2
+            if row.get("is_research")
+            else 3,
             row.get("code") or "",
         )
     )

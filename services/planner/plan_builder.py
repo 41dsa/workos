@@ -151,6 +151,24 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 risk_level="R2",
             ),
         ]
+    elif agent_code == "research-agent":
+        # Phase 3: web_search Adapter (real HTTP) → report in Task.output; R1/R2 auto.
+        steps = [
+            PlanStep(
+                id="step_1",
+                title="公开网页检索",
+                type="tool",
+                tool_code="web_search",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_2",
+                title="整理研究报告与来源",
+                type="skill",
+                dependencies=["step_1"],
+                risk_level="R2",
+            ),
+        ]
     else:
         steps = [
             PlanStep(id="step_1", title="理解请求", type="reasoning", risk_level="R0"),
