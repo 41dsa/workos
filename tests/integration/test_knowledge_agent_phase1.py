@@ -51,11 +51,13 @@ def test_agents_list_hides_legacy(client: TestClient, auth_headers: dict[str, st
     assert "finance-agent" not in codes
 
 
-def test_demos_list_only_knowledge(client: TestClient, auth_headers: dict[str, str]) -> None:
+def test_demos_list_visible_product_demos(client: TestClient, auth_headers: dict[str, str]) -> None:
     response = client.get("/api/v1/demos", headers=auth_headers)
     assert response.status_code == 200
     codes = {item["code"] for item in response.json()["data"]}
-    assert codes == {"knowledge-qa"}
+    assert codes == {"knowledge-qa", "ops-analytics"}
+    assert "inquiry" not in codes
+    assert "supplier-risk" not in codes
 
 
 def test_knowledge_agent_task_fallback_and_protocol(

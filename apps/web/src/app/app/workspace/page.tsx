@@ -69,7 +69,7 @@ export default function WorkspacePage() {
         <div className="text-sm text-muted">Enterprise AI WorkOS</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">你好，{user.display_name}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
-          用 Copilot 发起企业任务：询盘报价、供应链风险、知识问答都会进入完整执行链。
+          用 Copilot 发起企业任务：知识问答、运营数据分析会进入完整执行链；也可在业务演示一键跑通。
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link href="/app/copilot" className="border border-ink bg-ink px-4 py-2 text-sm text-white">

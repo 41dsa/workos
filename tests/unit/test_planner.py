@@ -32,3 +32,17 @@ def test_knowledge_plan_has_runtime_rag() -> None:
         input_data={"query": "X100 售后政策是什么？"},
     )
     assert [step.type for step in plan.steps] == ["runtime_rag", "skill"]
+
+
+def test_data_agent_plan_uses_stats_tools() -> None:
+    plan = build_execution_plan(
+        task_id="task_data",
+        agent_code="data-agent",
+        input_data={"query": "统计订单与物流滞留"},
+    )
+    assert [step.type for step in plan.steps] == ["tool", "tool", "tool", "tool", "skill"]
+    assert plan.steps[0].tool_code == "query_order_statistics"
+    assert plan.steps[1].tool_code == "query_sales_summary"
+    assert plan.steps[3].tool_code == "query_logistics_statistics"
+    assert all(step.risk_level in {"R1", "R2"} for step in plan.steps)
+

@@ -19,12 +19,23 @@ def execute_mock_tool(
     context = input_data.get("context") if isinstance(input_data.get("context"), dict) else {}
     task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
 
+    from services.analytics.tools import TOOL_CODES as ANALYTICS_TOOL_CODES
+    from services.analytics.tools import execute_analytics_tool
     from services.customer_service.tools import TOOL_CODES, execute_customer_service_tool
 
     if tool_code in TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
         return execute_customer_service_tool(
+            tool_code,
+            {**task_input, **{k: v for k, v in input_data.items() if k != "context"}},
+            session=session,
+        )
+
+    if tool_code in ANALYTICS_TOOL_CODES:
+        if session is None:
+            raise ValueError(f"Tool {tool_code} requires a database session")
+        return execute_analytics_tool(
             tool_code,
             {**task_input, **{k: v for k, v in input_data.items() if k != "context"}},
             session=session,

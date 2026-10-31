@@ -16,12 +16,16 @@ const SYSTEM_LABEL: Record<string, string> = {
   "mock-oa": "模拟 OA",
   knowledge: "知识库",
   "business-object": "业务对象",
+  "cs-orders": "客服订单表",
+  "cs-tickets": "客服工单表",
+  "cs-logistics": "客服物流表",
 };
 
 const DEMO_CODE_LABEL: Record<string, string> = {
   inquiry: "客户询盘",
   "supplier-risk": "供应链风险",
   "knowledge-qa": "知识问答",
+  "ops-analytics": "运营数据分析",
 };
 
 function formatSystems(systems: string[]): string {
@@ -56,6 +60,13 @@ type DemoRunResult = {
   trace_id?: string | null;
   answer?: string | null;
   sources?: Array<{ document_name?: string; excerpt?: string; score?: number }>;
+  metrics?: {
+    orders?: { total_orders?: number };
+    sales?: { total_amount?: number; currency?: string };
+    tickets?: { open_like?: number };
+    logistics?: { stalled_count?: number };
+  };
+  recommendations?: Array<string | { text?: string }>;
   next_steps?: string[];
   context_knowledge_hits?: number;
   context_business_objects?: number;
@@ -118,7 +129,8 @@ export default function DemosPage() {
         <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          当前主推：企业知识问答（Dify RAG / 本地知识回退 + 来源引用）。询盘与供应链 Demo 已隐藏保留。
+          当前主推：知识问答、运营数据分析。询盘与供应链 Demo 已隐藏保留，可在 AI 员工中打开数据分析
+          Agent。
         </p>
       </section>
 
@@ -175,6 +187,26 @@ export default function DemosPage() {
                     </div>
                   ) : null}
                   {result.answer ? <p className="text-ink">{result.answer}</p> : null}
+                  {result.metrics ? (
+                    <div className="grid grid-cols-2 gap-2 text-xs text-muted">
+                      <span>订单 {result.metrics.orders?.total_orders ?? "—"}</span>
+                      <span>
+                        销售 {result.metrics.sales?.total_amount ?? "—"}{" "}
+                        {result.metrics.sales?.currency || "CNY"}
+                      </span>
+                      <span>待处理工单 {result.metrics.tickets?.open_like ?? "—"}</span>
+                      <span>物流滞留 {result.metrics.logistics?.stalled_count ?? "—"}</span>
+                    </div>
+                  ) : null}
+                  {result.recommendations?.length ? (
+                    <ul className="space-y-1 text-xs text-muted">
+                      {result.recommendations.map((item, index) => (
+                        <li key={index}>
+                          · {typeof item === "string" ? item : item.text || JSON.stringify(item)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {result.sources?.length ? (
                     <ul className="space-y-1 text-xs text-muted">
                       {result.sources.map((source, index) => (

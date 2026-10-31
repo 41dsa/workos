@@ -3,6 +3,7 @@ from fastapi import APIRouter, Request
 from apps.api.app.api.v1.schemas.customer_service import TicketCreateRequest, TicketReplyRequest
 from apps.api.app.common.response import success_response
 from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
+from services.analytics.service import AnalyticsService
 from services.customer_service.service import CustomerServiceService
 
 router = APIRouter(prefix="/business", tags=["business-customer-service"])
@@ -102,4 +103,76 @@ def reply_ticket(
         sender_type=body.sender_type,
         sender_name=body.sender_name or current_user.username,
     )
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/overview")
+def analytics_overview(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).overview()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/orders")
+def analytics_orders(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).order_statistics()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/sales")
+def analytics_sales(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).sales_summary()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/tickets")
+def analytics_tickets(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).ticket_statistics()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/logistics")
+def analytics_logistics(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).logistics_statistics()
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/analytics/customers")
+def analytics_customers(
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    data = AnalyticsService(session).customer_statistics()
     return success_response(data, request_id=getattr(request.state, "request_id", ""))

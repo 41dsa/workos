@@ -115,3 +115,10 @@ Status: Done
 - 拍板：Dify RAG；Sales/SCM 隐藏保留；空壳 Agent 不展示；内容/会议排后。
 - `domain/agent/catalog` 可见性；Agents/Demos 列表过滤；knowledge-agent 计划 `runtime_rag`→Dify（失败回退 WorkOS hybrid）；统一 `build_agent_run_result` 输出协议；绑定 Dify Runtime。
 - 验收：`test_agent_catalog` + `test_knowledge_agent_phase1` + demo 回归通过。
+
+## Stage 16 — 数据分析 Agent Phase2（CS 表统计）
+
+Status: Done
+
+- AnalyticsService/Repository 聚合 orders/sales/tickets/logistics/customers；Tools + `/business/analytics/*`；Seed 扩样例 + data-agent（可见，R1/R2）；Planner 4 tool + skill；统一输出含 metrics。
+- 验收：`test_data_agent_phase2` + planner/catalog 单测；Task COMPLETED 且 timeline 含统计 Tools。

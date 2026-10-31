@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from domain.customer_service.entities import (
@@ -241,3 +242,130 @@ class CustomerServiceRepository:
         model.data = logistics.data or {}
         self._session.flush()
         return _logistics(model)
+
+    def order_statistics(self) -> dict:
+        total = int(self._session.scalar(select(func.count()).select_from(OrderModel)) or 0)
+        by_status_rows = self._session.execute(
+            select(OrderModel.status, func.count())
+            .group_by(OrderModel.status)
+            .order_by(func.count().desc())
+        ).all()
+        by_product_rows = self._session.execute(
+            select(OrderModel.product_name, func.count())
+            .group_by(OrderModel.product_name)
+            .order_by(func.count().desc())
+        ).all()
+        return {
+            "total_orders": total,
+            "by_status": [{"status": status, "count": int(count)} for status, count in by_status_rows],
+            "by_product": [
+                {"product_name": product_name, "count": int(count)}
+                for product_name, count in by_product_rows
+            ],
+        }
+
+    def sales_summary(self) -> dict:
+        orders = list(self._session.scalars(select(OrderModel)).all())
+        total_amount = 0.0
+        total_qty = 0
+        by_product: dict[str, dict] = defaultdict(lambda: {"product_name": "", "order_count": 0, "qty": 0, "amount": 0.0})
+        for order in orders:
+            data = order.data or {}
+            amount = float(data.get("amount") or 0)
+            qty = int(data.get("qty") or 1)
+            total_amount += amount
+            total_qty += qty
+            bucket = by_product[order.product_name]
+            bucket["product_name"] = order.product_name
+            bucket["order_count"] += 1
+            bucket["qty"] += qty
+            bucket["amount"] += amount
+        products = sorted(by_product.values(), key=lambda item: item["amount"], reverse=True)
+        return {
+            "currency": "CNY",
+            "order_count": len(orders),
+            "total_qty": total_qty,
+            "total_amount": round(total_amount, 2),
+            "by_product": [
+                {
+                    "product_name": item["product_name"],
+                    "order_count": item["order_count"],
+                    "qty": item["qty"],
+                    "amount": round(float(item["amount"]), 2),
+                }
+                for item in products
+            ],
+        }
+
+    def ticket_statistics(self) -> dict:
+        total = int(self._session.scalar(select(func.count()).select_from(TicketModel)) or 0)
+        by_status_rows = self._session.execute(
+            select(TicketModel.status, func.count())
+            .group_by(TicketModel.status)
+            .order_by(func.count().desc())
+        ).all()
+        category_label = func.coalesce(TicketModel.category, "uncategorized").label("category_label")
+        by_category_rows = self._session.execute(
+            select(category_label, func.count())
+            .group_by(category_label)
+            .order_by(func.count().desc())
+        ).all()
+        open_like = int(
+            self._session.scalar(
+                select(func.count()).select_from(TicketModel).where(
+                    TicketModel.status.in_(["open", "pending_customer", "in_progress"])
+                )
+            )
+            or 0
+        )
+        return {
+            "total_tickets": total,
+            "open_like": open_like,
+            "by_status": [{"status": status, "count": int(count)} for status, count in by_status_rows],
+            "by_category": [
+                {"category": category, "count": int(count)} for category, count in by_category_rows
+            ],
+        }
+
+    def logistics_statistics(self) -> dict:
+        total = int(self._session.scalar(select(func.count()).select_from(LogisticsModel)) or 0)
+        by_status_rows = self._session.execute(
+            select(LogisticsModel.status, func.count())
+            .group_by(LogisticsModel.status)
+            .order_by(func.count().desc())
+        ).all()
+        stalled = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(LogisticsModel)
+                .where(LogisticsModel.stalled_days > 0)
+            )
+            or 0
+        )
+        avg_stalled = self._session.scalar(
+            select(func.avg(LogisticsModel.stalled_days)).where(LogisticsModel.stalled_days > 0)
+        )
+        return {
+            "total_shipments": total,
+            "stalled_count": stalled,
+            "avg_stalled_days": round(float(avg_stalled or 0), 2),
+            "by_status": [{"status": status, "count": int(count)} for status, count in by_status_rows],
+        }
+
+    def customer_statistics(self) -> dict:
+        total = int(self._session.scalar(select(func.count()).select_from(CustomerModel)) or 0)
+        by_tier_rows = self._session.execute(
+            select(CustomerModel.tier, func.count())
+            .group_by(CustomerModel.tier)
+            .order_by(func.count().desc())
+        ).all()
+        by_status_rows = self._session.execute(
+            select(CustomerModel.status, func.count())
+            .group_by(CustomerModel.status)
+            .order_by(func.count().desc())
+        ).all()
+        return {
+            "total_customers": total,
+            "by_tier": [{"tier": tier, "count": int(count)} for tier, count in by_tier_rows],
+            "by_status": [{"status": status, "count": int(count)} for status, count in by_status_rows],
+        }

@@ -109,6 +109,48 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 risk_level="R2",
             ),
         ]
+    elif agent_code == "data-agent":
+        # Phase 2: stats Tools → Business API/Service → PG; R1/R2 auto, no warehouse / no SQL.
+        steps = [
+            PlanStep(
+                id="step_1",
+                title="统计订单",
+                type="tool",
+                tool_code="query_order_statistics",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_2",
+                title="汇总销售",
+                type="tool",
+                dependencies=["step_1"],
+                tool_code="query_sales_summary",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_3",
+                title="统计工单",
+                type="tool",
+                dependencies=["step_2"],
+                tool_code="query_ticket_statistics",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_4",
+                title="统计物流",
+                type="tool",
+                dependencies=["step_3"],
+                tool_code="query_logistics_statistics",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_5",
+                title="生成分析结论与建议",
+                type="skill",
+                dependencies=["step_4"],
+                risk_level="R2",
+            ),
+        ]
     else:
         steps = [
             PlanStep(id="step_1", title="理解请求", type="reasoning", risk_level="R0"),

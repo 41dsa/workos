@@ -474,6 +474,101 @@ class TaskEngine:
                 "recommendation": "已生成带来源的回答",
             }
 
+        if agent_code == "data-agent" or "分析结论" in title:
+            order_stats = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_order_statistics"
+                ),
+                {},
+            )
+            sales = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_sales_summary"
+                ),
+                {},
+            )
+            tickets = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_ticket_statistics"
+                ),
+                {},
+            )
+            logistics = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_logistics_statistics"
+                ),
+                {},
+            )
+            total_orders = int(order_stats.get("total_orders") or 0)
+            total_amount = float(sales.get("total_amount") or 0)
+            currency = str(sales.get("currency") or "CNY")
+            top_products = list(sales.get("by_product") or [])[:3]
+            top_product_text = "、".join(
+                f"{item.get('product_name')}({item.get('amount')}{currency})"
+                for item in top_products
+            ) or "暂无"
+            open_tickets = int(tickets.get("open_like") or 0)
+            total_tickets = int(tickets.get("total_tickets") or 0)
+            stalled = int(logistics.get("stalled_count") or 0)
+            avg_stalled = logistics.get("avg_stalled_days")
+            summary = (
+                f"共 {total_orders} 笔订单，销售额 {total_amount} {currency}；"
+                f"热销：{top_product_text}；"
+                f"工单 {total_tickets} 张（待处理约 {open_tickets}）；"
+                f"物流滞留 {stalled} 票（平均滞留 {avg_stalled} 天）。"
+            )
+            recommendations: list[str] = []
+            if stalled > 0:
+                recommendations.append(f"优先处理 {stalled} 票滞留物流，降低客诉升级风险。")
+            if open_tickets > 0:
+                recommendations.append(f"跟进 {open_tickets} 张待处理工单，缩短响应时长。")
+            if total_orders == 0:
+                recommendations.append("当前无订单样本，请确认客服运营表 Seed 是否已执行。")
+            if not recommendations:
+                recommendations.append("指标平稳，可按周复盘热销品与工单品类分布。")
+            return {
+                "skill": title,
+                "status": "completed",
+                "answer": summary,
+                "summary": summary,
+                "metrics": {
+                    "orders": {
+                        "total_orders": total_orders,
+                        "by_status": order_stats.get("by_status") or [],
+                    },
+                    "sales": {
+                        "total_amount": total_amount,
+                        "currency": currency,
+                        "by_product": sales.get("by_product") or [],
+                    },
+                    "tickets": {
+                        "total_tickets": total_tickets,
+                        "open_like": open_tickets,
+                        "by_category": tickets.get("by_category") or [],
+                    },
+                    "logistics": {
+                        "stalled_count": stalled,
+                        "avg_stalled_days": avg_stalled,
+                        "by_status": logistics.get("by_status") or [],
+                    },
+                },
+                "recommendations": recommendations,
+                "recommendation": recommendations[0],
+                "sources": [
+                    {"title": "orders", "provider": "postgresql"},
+                    {"title": "tickets", "provider": "postgresql"},
+                    {"title": "logistics", "provider": "postgresql"},
+                ],
+            }
+
         if agent_code == "scm-agent" or "风险" in title:
             orders_out = next(
                 (
@@ -578,6 +673,36 @@ class TaskEngine:
                     "fallback": skill_out.get("fallback"),
                 },
                 actions=[],
+                need_human=False,
+                sources=list(skill_out.get("sources") or []),
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        if agent_code == "data-agent":
+            skill_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("metrics")
+                ),
+                {},
+            )
+            summary = str(skill_out.get("summary") or skill_out.get("answer") or "数据分析已完成")
+            recommendations = list(skill_out.get("recommendations") or [])
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": skill_out.get("answer") or summary,
+                    "metrics": skill_out.get("metrics") or {},
+                    "recommendations": recommendations,
+                },
+                actions=[{"type": "recommendation", "text": item} for item in recommendations],
                 need_human=False,
                 sources=list(skill_out.get("sources") or []),
                 error=None,

@@ -49,7 +49,9 @@ export default function AgentsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-ink">AI 员工</h1>
-          <p className="mt-1 text-sm text-muted">Agent 卡片展示状态、风险、Skills/Tools 与任务量。</p>
+          <p className="mt-1 text-sm text-muted">
+            当前可见：客服、知识、数据分析 Agent。卡片展示状态、风险、Skills/Tools 与任务量。
+          </p>
         </div>
         <Link href="/app/studio/skills" className="border border-ink bg-ink px-4 py-2 text-sm text-white">
           打开 Agent Studio
@@ -73,6 +75,12 @@ export default function AgentsPage() {
                   <div className="mt-1 text-xs text-muted">
                     {agent.code} · {agent.role || "数字员工"}
                   </div>
+                  {agent.code === "data-agent" ? (
+                    <div className="mt-2 text-xs text-primary">运营统计 · 订单/销售/工单/物流</div>
+                  ) : null}
+                  {agent.code === "knowledge-agent" ? (
+                    <div className="mt-2 text-xs text-primary">企业知识 · Dify RAG</div>
+                  ) : null}
                 </div>
                 <StatusBadge status={agent.status} />
               </div>

@@ -9,6 +9,7 @@ from services.planner.plan_builder import build_execution_plan
 def test_visible_agents_exclude_sales_scm_and_shells() -> None:
     assert is_agent_visible("knowledge-agent") is True
     assert is_agent_visible("customer-service-agent") is True
+    assert is_agent_visible("data-agent") is True
     assert is_agent_visible("sales-agent") is False
     assert is_agent_visible("scm-agent") is False
     assert is_agent_visible("hr-agent") is False
@@ -17,6 +18,7 @@ def test_visible_agents_exclude_sales_scm_and_shells() -> None:
 
 def test_demo_list_hides_inquiry_and_scm() -> None:
     assert is_demo_listed("knowledge-qa") is True
+    assert is_demo_listed("ops-analytics") is True
     assert is_demo_listed("inquiry") is False
     assert is_demo_listed("supplier-risk") is False
 
@@ -30,6 +32,16 @@ def test_knowledge_plan_uses_runtime_rag() -> None:
     assert [step.type for step in plan.steps] == ["runtime_rag", "skill"]
     assert plan.steps[0].risk_level == "R1"
     assert plan.steps[1].risk_level == "R2"
+
+
+def test_data_plan_r1_r2_only() -> None:
+    plan = build_execution_plan(
+        task_id="t2",
+        agent_code="data-agent",
+        input_data={"query": "销售额汇总"},
+    )
+    assert len(plan.steps) == 5
+    assert {step.risk_level for step in plan.steps} <= {"R1", "R2"}
 
 
 def test_agent_run_result_protocol_shape() -> None:

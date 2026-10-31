@@ -53,6 +53,8 @@ TOOL_IDS = {
 SKILL_INQUIRE_QUOTE_ID = uuid.UUID("77777777-7777-7777-7777-777777777701")
 SKILL_KNOWLEDGE_QA_ID = uuid.UUID("77777777-7777-7777-7777-777777777702")
 SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
+SKILL_DATA_ANALYSIS_ID = uuid.UUID("77777777-7777-7777-7777-777777777704")
+DATA_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888810")
 
 AGENT_DEFS = [
     {
@@ -168,6 +170,18 @@ AGENT_DEFS = [
         "department_id": DEPT_OPS_ID,
         "risk_level": "R5",
         "skill_ids": [],
+        "tool_codes": [],
+        "knowledge_ids": [],
+    },
+    {
+        "id": DATA_AGENT_ID,
+        "name": "数据分析 Agent",
+        "code": "data-agent",
+        "goal": "基于客服运营表统计订单/销售/工单/物流，生成结论与建议（不直连 SQL）",
+        "role": "数据分析数字员工",
+        "department_id": DEPT_OPS_ID,
+        "risk_level": "R2",
+        "skill_ids": [SKILL_DATA_ANALYSIS_ID],
         "tool_codes": [],
         "knowledge_ids": [],
     },
@@ -512,6 +526,33 @@ def seed() -> None:
                         sort_order=index,
                     )
                 )
+
+        if session.get(SkillModel, SKILL_DATA_ANALYSIS_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_DATA_ANALYSIS_ID,
+                    name="运营数据分析",
+                    code="ops-data-analysis",
+                    description="汇总订单/销售/工单/物流指标并生成结论建议",
+                    input_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+                    output_schema={"type": "object"},
+                    risk_level="R2",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_DATA_ANALYSIS_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
 
         session.flush()
 
