@@ -7,45 +7,68 @@ from urllib.parse import urlparse, urlunparse
 
 import httpx
 
+from adapters.runtime.host_url import rewrite_localhost_for_container
 from adapters.runtime.protocol import RuntimeConfig, RuntimeResult
 
 
-def normalize_dify_base_url(endpoint: str | None) -> str | None:
-    """Accept base URL or full workflow URL; return scheme://host[:port]."""
+def resolve_dify_request_url(endpoint: str | None) -> str | None:
+    """Use the configured endpoint exactly as entered (trim only). No path rewriting."""
     if not endpoint:
         return None
-    raw = endpoint.strip().rstrip("/")
+    raw = endpoint.strip()
     if not raw:
         return None
-    for suffix in (
-        "/v1/workflows/run",
-        "/v1/chat-messages",
-        "/v1/completion-messages",
-        "/v1/parameters",
-        "/v1",
-    ):
-        if raw.endswith(suffix):
-            raw = raw[: -len(suffix)]
-            break
-    parsed = urlparse(raw if "://" in raw else f"http://{raw}")
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    return raw.rstrip("/") or None
+
+
+def outbound_dify_url(endpoint: str | None) -> tuple[str | None, str | None]:
+    """Return (configured_url, outbound_url). Outbound may map localhost→Docker host gateway."""
+    configured = resolve_dify_request_url(endpoint)
+    if not configured:
+        return None, None
+    outbound = rewrite_localhost_for_container(configured)
+    return configured, outbound
+
+
+def dify_origin(endpoint: str | None) -> str | None:
+    """scheme://host[:port] for secondary paths like cancel."""
+    _, url = outbound_dify_url(endpoint)
+    if not url:
+        return None
+    parsed = urlparse(url)
     if not parsed.scheme or not parsed.netloc:
-        return raw.rstrip("/") or None
+        return None
     return urlunparse((parsed.scheme, parsed.netloc, "", "", "", "")).rstrip("/")
 
 
 def extract_reply_from_outputs(outputs: dict[str, Any]) -> str | None:
-    if isinstance(outputs.get("reply"), str) and outputs["reply"].strip():
-        return outputs["reply"].strip()
-    text = outputs.get("text")
-    if isinstance(text, str) and text.strip():
-        try:
-            import json
+    """Pick reply text from Dify workflow outputs (variable names vary by workflow)."""
+    preferred_keys = ("reply", "text", "answer", "result", "output", "message", "content")
+    for key in preferred_keys:
+        value = outputs.get(key)
+        if isinstance(value, str) and value.strip():
+            stripped = value.strip()
+            if key == "text":
+                try:
+                    import json
 
-            parsed = json.loads(text)
-            if isinstance(parsed, dict) and isinstance(parsed.get("reply"), str):
-                return parsed["reply"].strip()
-        except Exception:  # noqa: BLE001
-            return None
+                    parsed = json.loads(stripped)
+                    if isinstance(parsed, dict):
+                        nested = extract_reply_from_outputs(parsed)
+                        if nested:
+                            return nested
+                except Exception:  # noqa: BLE001
+                    pass
+            return stripped
+    for value in outputs.values():
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, dict):
+            nested = extract_reply_from_outputs(value)
+            if nested:
+                return nested
     return None
 
 
@@ -53,8 +76,6 @@ class DifyRuntimeAdapter:
     """Dify Runtime Adapter — connection + workflow execute. Not a workflow editor."""
 
     provider = "dify"
-    workflow_path = "/v1/workflows/run"
-    health_path = "/v1/parameters"
 
     def _headers(self, runtime_config: RuntimeConfig) -> dict[str, str]:
         headers = {"Accept": "application/json", "Content-Type": "application/json"}
@@ -64,9 +85,6 @@ class DifyRuntimeAdapter:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         return headers
-
-    def _base_url(self, runtime_config: RuntimeConfig) -> str | None:
-        return normalize_dify_base_url(runtime_config.endpoint)
 
     def _build_inputs(
         self, input_data: dict[str, Any], context: dict[str, Any]
@@ -88,38 +106,45 @@ class DifyRuntimeAdapter:
         return inputs
 
     async def health_check(self, runtime_config: RuntimeConfig) -> dict[str, Any]:
-        base = self._base_url(runtime_config)
-        if not base:
+        configured, url = outbound_dify_url(runtime_config.endpoint)
+        if not url:
             return {
                 "healthy": False,
                 "provider": self.provider,
-                "message": "未配置 Dify 地址；请在连接页填写你的 Dify Base URL",
+                "message": "未配置 Dify 工作流 API 地址；请在连接页填写完整地址",
             }
-        url = f"{base}{self.health_path}"
         try:
+            # Probe the configured path. Workflow run is usually POST-only;
+            # 401/403/405 still mean the address is reachable.
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(url, headers=self._headers(runtime_config))
             reachable = response.status_code < 500
-            return {
-                "healthy": reachable and response.status_code < 400,
+            auth_or_method = response.status_code in {401, 403, 405}
+            healthy = reachable and (response.status_code < 400 or auth_or_method)
+            message = None
+            if not healthy:
+                message = f"HTTP {response.status_code}（请检查地址与 API Key）"
+            elif auth_or_method:
+                message = (
+                    f"已连通（HTTP {response.status_code}；"
+                    "工作流接口多为 POST，GET 探测属正常）"
+                )
+            result: dict[str, Any] = {
+                "healthy": healthy,
                 "provider": self.provider,
                 "status_code": response.status_code,
-                "endpoint": url,
-                "base_url": base,
-                "message": None
-                if response.status_code < 400
-                else f"HTTP {response.status_code}（请检查 API Key 是否为 Workflow 应用密钥）",
+                "endpoint": configured,
+                "request_url": url,
+                "message": message,
             }
+            return result
         except Exception as exc:  # noqa: BLE001
             return {
                 "healthy": False,
                 "provider": self.provider,
-                "endpoint": url,
-                "base_url": base,
-                "message": (
-                    f"无法连接你填写的 Dify 地址 {base}：{exc}。"
-                    "请确认该地址对运行 WorkOS API 的环境可达（系统不会改写你输入的地址）。"
-                ),
+                "endpoint": configured,
+                "request_url": url,
+                "message": f"无法连接 {url}：{exc}",
             }
 
     async def execute(
@@ -128,14 +153,14 @@ class DifyRuntimeAdapter:
         input_data: dict[str, Any],
         context: dict[str, Any],
     ) -> RuntimeResult:
-        base = self._base_url(runtime_config)
-        if not base:
+        configured, url = outbound_dify_url(runtime_config.endpoint)
+        if not url:
             return RuntimeResult(
                 status="error",
                 provider=self.provider,
                 error={
                     "code": "RUNTIME_NOT_CONFIGURED",
-                    "message": "Dify 地址未配置，请在连接页填写你的 Dify Base URL",
+                    "message": "Dify 工作流 API 地址未配置，请在连接页填写完整地址",
                 },
             )
 
@@ -162,7 +187,6 @@ class DifyRuntimeAdapter:
             "response_mode": response_mode,
             "user": str(user),
         }
-        url = f"{base}{self.workflow_path}"
         started = perf_counter()
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
@@ -182,6 +206,7 @@ class DifyRuntimeAdapter:
                         "status_code": response.status_code,
                         "body": response.text[:1000],
                         "url": url,
+                        "configured_url": configured,
                     },
                 )
             data = response.json() if response.content else {}
@@ -249,10 +274,10 @@ class DifyRuntimeAdapter:
         }
 
     async def cancel(self, runtime_config: RuntimeConfig, execution_ref: str) -> bool:
-        base = self._base_url(runtime_config)
-        if not base or not execution_ref:
+        origin = dify_origin(runtime_config.endpoint)
+        if not origin or not execution_ref:
             return False
-        url = f"{base}/v1/workflows/tasks/{execution_ref}/stop"
+        url = f"{origin}/v1/workflows/tasks/{execution_ref}/stop"
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(

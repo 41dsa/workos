@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from adapters.runtime.host_url import rewrite_localhost_for_container
 from adapters.runtime.protocol import RuntimeConfig, RuntimeResult
 
 
@@ -36,7 +37,8 @@ class BaseHttpRuntimeAdapter:
                 "provider": self.provider,
                 "message": "endpoint 未配置；Adapter 已就绪，等待连接",
             }
-        url = endpoint.rstrip("/") + self.health_path
+        configured = endpoint.rstrip("/") + self.health_path
+        url = rewrite_localhost_for_container(configured)
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(url, headers=self._headers(runtime_config))
@@ -44,13 +46,15 @@ class BaseHttpRuntimeAdapter:
                 "healthy": response.status_code < 500,
                 "provider": self.provider,
                 "status_code": response.status_code,
-                "endpoint": url,
+                "endpoint": configured,
+                "request_url": url,
             }
         except Exception as exc:  # noqa: BLE001
             return {
                 "healthy": False,
                 "provider": self.provider,
-                "endpoint": url,
+                "endpoint": configured,
+                "request_url": url,
                 "message": str(exc),
             }
 
@@ -71,7 +75,7 @@ class BaseHttpRuntimeAdapter:
                 },
             )
 
-        url = endpoint.rstrip("/") + self.execute_path
+        url = rewrite_localhost_for_container(endpoint.rstrip("/") + self.execute_path)
         started = perf_counter()
         payload = {"input": input_data, "context": context}
         try:

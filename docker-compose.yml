@@ -46,6 +46,17 @@ services:
     build:
       context: .
       dockerfile: infra/docker/Dockerfile.api
+    # Reload so bind-mounted adapters/services pick up edits without rebuild.
+    command:
+      [
+        "uvicorn",
+        "apps.api.app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
     env_file:
       - .env.example
     environment:
@@ -54,6 +65,10 @@ services:
       OBJECT_STORAGE_ENDPOINT: http://minio:9000
       CORS_ORIGINS: http://localhost:3000
       SEED_ON_START: ${SEED_ON_START:-0}
+      # Map user-entered localhost → host gateway inside the API container.
+      # 172.17.0.1 is the docker0 bridge (host.docker.internal often 502s for host loopback services on Desktop).
+      WORKOS_REWRITE_LOCALHOST: "1"
+      WORKOS_DOCKER_HOST_GATEWAY: ${WORKOS_DOCKER_HOST_GATEWAY:-172.17.0.1}
     # Reach Dify/n8n on the host machine from containers.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -86,6 +101,10 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://workos:workos@postgres:5432/workos
       REDIS_URL: redis://redis:6379/0
+      WORKOS_REWRITE_LOCALHOST: "1"
+      WORKOS_DOCKER_HOST_GATEWAY: ${WORKOS_DOCKER_HOST_GATEWAY:-172.17.0.1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

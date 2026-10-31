@@ -3,7 +3,12 @@ from uuid import uuid4
 
 import pytest
 
-from adapters.runtime.dify import DifyRuntimeAdapter, normalize_dify_base_url
+from adapters.runtime.dify import (
+    DifyRuntimeAdapter,
+    extract_reply_from_outputs,
+    resolve_dify_request_url,
+)
+from adapters.runtime.host_url import rewrite_localhost_for_container
 from adapters.runtime.mock import MockRuntimeAdapter
 from adapters.runtime.protocol import RuntimeConfig
 from services.runtime_gateway.gateway import RuntimeGateway
@@ -52,10 +57,39 @@ def test_gateway_adapter_registry_keys() -> None:
     }
 
 
-def test_normalize_dify_base_url() -> None:
-    assert normalize_dify_base_url("http://localhost/v1/workflows/run") == "http://localhost"
-    assert normalize_dify_base_url("http://localhost/") == "http://localhost"
-    assert normalize_dify_base_url("http://localhost") == "http://localhost"
+def test_resolve_dify_request_url_keeps_full_path() -> None:
+    assert (
+        resolve_dify_request_url("http://localhost/v1/workflows/run")
+        == "http://localhost/v1/workflows/run"
+    )
+    assert resolve_dify_request_url("http://localhost/") == "http://localhost"
+    assert resolve_dify_request_url("http://localhost") == "http://localhost"
+
+
+def test_extract_reply_from_plain_text_output() -> None:
+    assert (
+        extract_reply_from_outputs(
+            {"text": "您好，非常抱歉给您带来不好的体验。请您提供订单号。"}
+        )
+        == "您好，非常抱歉给您带来不好的体验。请您提供订单号。"
+    )
+    assert extract_reply_from_outputs({"reply": "优先 reply", "text": "次要"}) == "优先 reply"
+    assert (
+        extract_reply_from_outputs({"text": '{"reply": "json 内 reply"}'}) == "json 内 reply"
+    )
+
+
+def test_rewrite_localhost_for_container(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WORKOS_REWRITE_LOCALHOST", "1")
+    monkeypatch.setenv("WORKOS_DOCKER_HOST_GATEWAY", "172.17.0.1")
+    assert (
+        rewrite_localhost_for_container("http://localhost/v1/workflows/run")
+        == "http://172.17.0.1/v1/workflows/run"
+    )
+    assert (
+        rewrite_localhost_for_container("http://example.com/v1/workflows/run")
+        == "http://example.com/v1/workflows/run"
+    )
 
 
 @pytest.mark.asyncio
@@ -110,7 +144,7 @@ async def test_dify_explicit_inputs_not_merged() -> None:
     config = RuntimeConfig(
         runtime_id=str(uuid4()),
         provider="dify",
-        endpoint="http://localhost",
+        endpoint="http://localhost/v1/workflows/run",
         auth_config={"api_key": "app-test-key"},
     )
     mock_response = MagicMock()
@@ -133,5 +167,6 @@ async def test_dify_explicit_inputs_not_merged() -> None:
             {"agent_code": "sales-agent", "user_id": "allen"},
         )
 
+    assert mock_client.post.await_args.args[0] == "http://localhost/v1/workflows/run"
     body = mock_client.post.await_args.kwargs["json"]
     assert body["inputs"] == {"ticket_id": "T-1", "priority": "high"}

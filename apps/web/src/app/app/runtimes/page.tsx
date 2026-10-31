@@ -16,7 +16,10 @@ type HealthResult = {
   healthy: boolean;
   provider?: string;
   message?: string;
+  /** Configured URL as saved by the user. */
   endpoint?: string;
+  /** Outbound URL after Docker localhost→host-gateway rewrite (if any). */
+  request_url?: string;
 };
 
 type ExecuteResult = {
@@ -67,12 +70,42 @@ const DEFAULT_TEST_INPUTS = `{
 }`;
 
 const PROVIDER_HINT: Record<string, string> = {
-  dify: "填写你的 Dify Base URL，例如 https://api.dify.ai",
+  dify: "例如 http://你的主机/v1/workflows/run",
   coze: "填写你的 Coze API 地址",
   n8n: "填写你的 n8n 地址",
   langgraph: "填写你的 LangGraph 地址",
   custom: "mock://runtime 或自定义地址",
 };
+
+function extractReplyFromOutputs(outputs: Record<string, unknown>): string | null {
+  const preferredKeys = ["reply", "text", "answer", "result", "output", "message", "content"];
+  for (const key of preferredKeys) {
+    const value = outputs[key];
+    if (typeof value === "string" && value.trim()) {
+      const stripped = value.trim();
+      if (key === "text") {
+        try {
+          const parsed = JSON.parse(stripped) as Record<string, unknown>;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            const nested = extractReplyFromOutputs(parsed);
+            if (nested) return nested;
+          }
+        } catch {
+          /* plain text from Dify end node */
+        }
+      }
+      return stripped;
+    }
+  }
+  for (const value of Object.values(outputs)) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const nested = extractReplyFromOutputs(value as Record<string, unknown>);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
 
 function extractReply(output?: Record<string, unknown> | null): string | null {
   if (!output) return null;
@@ -81,14 +114,9 @@ function extractReply(output?: Record<string, unknown> | null): string | null {
     output.outputs && typeof output.outputs === "object" && !Array.isArray(output.outputs)
       ? (output.outputs as Record<string, unknown>)
       : null;
-  if (outputs && typeof outputs.reply === "string") return outputs.reply.trim();
-  if (outputs && typeof outputs.text === "string") {
-    try {
-      const parsed = JSON.parse(outputs.text) as { reply?: string };
-      if (parsed?.reply) return parsed.reply.trim();
-    } catch {
-      /* ignore */
-    }
+  if (outputs) {
+    const fromOutputs = extractReplyFromOutputs(outputs);
+    if (fromOutputs) return fromOutputs;
   }
   return null;
 }
@@ -428,7 +456,7 @@ export default function RuntimesPage() {
                 <div className="space-y-3 text-sm">
                   <label className="block">
                     <span className="text-xs text-muted">
-                      {selected.provider === "dify" ? "Dify 地址（Base URL）" : "服务地址"}
+                      {selected.provider === "dify" ? "Dify 工作流 API 地址" : "服务地址"}
                     </span>
                     <input
                       className="mt-1 w-full border border-line bg-white px-3 py-2"
@@ -441,8 +469,8 @@ export default function RuntimesPage() {
                   </label>
                   <p className="text-xs text-muted">
                     {selected.provider === "dify"
-                      ? "请输入实际可访问的 Dify 服务地址，系统不会改写或替换该地址；健康检查按你填写的地址探测。"
-                      : "请输入实际可访问的服务地址；健康检查按你填写的地址探测。"}
+                      ? "填写完整工作流 API 地址（路径不改写）。若 API 跑在 Docker 内且地址为 localhost，出站时会映射到宿主机网关。"
+                      : "请输入实际可访问的服务地址。"}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -498,11 +526,16 @@ export default function RuntimesPage() {
                     重新检查
                   </button>
                   {health ? (
-                    <p className="text-muted">
-                      {health.healthy ? "健康：OK" : "健康：不可用"}
-                      {health.message ? ` — ${health.message}` : ""}
-                      {health.endpoint ? ` · ${health.endpoint}` : ""}
-                    </p>
+                    <div className="space-y-1 text-muted">
+                      <p>
+                        {health.healthy ? "健康：OK" : "健康：不可用"}
+                        {health.message ? ` — ${health.message}` : ""}
+                      </p>
+                      {health.endpoint ? <p>配置地址：{health.endpoint}</p> : null}
+                      {health.request_url && health.request_url !== health.endpoint ? (
+                        <p>实际出站：{health.request_url}</p>
+                      ) : null}
+                    </div>
                   ) : (
                     <p className="text-muted">尚未检查</p>
                   )}
