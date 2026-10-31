@@ -8,10 +8,6 @@ const ACTION_LABEL: Record<string, string> = {
   "OA.notify": "发送 OA 通知",
 };
 
-function asDict(value: unknown): Dict | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Dict) : null;
-}
-
 export function formatApprovalActionTitle(actionType: string, proposed?: Dict | null): string {
   if (ACTION_LABEL[actionType]) return ACTION_LABEL[actionType];
   const title = proposed?.title ? String(proposed.title) : "";
