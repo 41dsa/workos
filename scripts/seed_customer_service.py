@@ -111,6 +111,7 @@ ANALYTICS_TOOLS = [
 ]
 
 DATA_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888810")
+CS_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888802")
 
 
 def _ensure_tool(
@@ -364,9 +365,16 @@ def seed() -> None:
             for tool_id, *_rest in ANALYTICS_TOOLS:
                 _ensure_agent_tool(session, agent_id=data_agent.id, tool_id=tool_id)
 
+        cs_agent = session.get(AgentModel, CS_AGENT_ID) or session.scalar(
+            select(AgentModel).where(AgentModel.code == "customer-service-agent")
+        )
+        if cs_agent is not None:
+            for tool_id, *_rest in CS_TOOLS:
+                _ensure_agent_tool(session, agent_id=cs_agent.id, tool_id=tool_id)
+
         session.commit()
         print(
-            "Customer service seed completed: CUS10001-003 / 4 orders / analytics tools + CS tools"
+            "Customer service seed completed: CUS10001-003 / 4 orders / analytics+CS tools + CS agent bind"
         )
     except Exception:
         session.rollback()

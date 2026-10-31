@@ -55,8 +55,10 @@ SKILL_KNOWLEDGE_QA_ID = uuid.UUID("77777777-7777-7777-7777-777777777702")
 SKILL_SUPPLIER_RISK_ID = uuid.UUID("77777777-7777-7777-7777-777777777703")
 SKILL_DATA_ANALYSIS_ID = uuid.UUID("77777777-7777-7777-7777-777777777704")
 SKILL_RESEARCH_ID = uuid.UUID("77777777-7777-7777-7777-777777777705")
+SKILL_CS_COMPLAINT_ID = uuid.UUID("77777777-7777-7777-7777-777777777706")
 DATA_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888810")
 RESEARCH_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888811")
+CS_AGENT_ID = uuid.UUID("88888888-8888-8888-8888-888888888802")
 
 AGENT_DEFS = [
     {
@@ -79,15 +81,15 @@ AGENT_DEFS = [
         "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
     },
     {
-        "id": uuid.UUID("88888888-8888-8888-8888-888888888802"),
+        "id": CS_AGENT_ID,
         "name": "客服 Agent",
         "code": "customer-service-agent",
-        "goal": "处理客诉、售后问答与工单",
+        "goal": "处理物流滞留等客诉：查客户/订单/物流、建工单、起草回复，对外回复需 R4 审批",
         "role": "客服数字员工",
         "department_id": DEPT_OPS_ID,
-        "risk_level": "R3",
-        "skill_ids": [SKILL_KNOWLEDGE_QA_ID],
-        "tool_codes": ["CRM.getCustomer"],
+        "risk_level": "R4",
+        "skill_ids": [SKILL_CS_COMPLAINT_ID],
+        "tool_codes": [],
         "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
     },
     {
@@ -560,6 +562,40 @@ def seed() -> None:
                 SkillVersionModel(
                     id=uuid.uuid4(),
                     skill_id=SKILL_DATA_ANALYSIS_ID,
+                    version=1,
+                    input_schema={},
+                    output_schema={},
+                    config={},
+                    status="published",
+                )
+            )
+
+        if session.get(SkillModel, SKILL_CS_COMPLAINT_ID) is None:
+            session.add(
+                SkillModel(
+                    id=SKILL_CS_COMPLAINT_ID,
+                    name="客诉处理与回复起草",
+                    code="cs-complaint-handling",
+                    description="查询客户订单物流、创建工单并起草对外回复",
+                    input_schema={
+                        "type": "object",
+                        "properties": {
+                            "customer_no": {"type": "string"},
+                            "order_no": {"type": "string"},
+                            "tracking_no": {"type": "string"},
+                        },
+                    },
+                    output_schema={"type": "object"},
+                    risk_level="R4",
+                    status="active",
+                    current_version=1,
+                )
+            )
+            session.flush()
+            session.add(
+                SkillVersionModel(
+                    id=uuid.uuid4(),
+                    skill_id=SKILL_CS_COMPLAINT_ID,
                     version=1,
                     input_schema={},
                     output_schema={},

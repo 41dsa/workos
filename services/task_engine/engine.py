@@ -262,6 +262,25 @@ class TaskEngine:
                     execution.status = TaskStatus.WAITING_APPROVAL
                     execution.plan = plan
                     execution.context = context
+                    task_input = model.input if isinstance(model.input, dict) else {}
+                    draft_reply = next(
+                        (
+                            str(value.get("reply_content") or value.get("content") or "")
+                            for value in context.values()
+                            if isinstance(value, dict) and value.get("skill") and (
+                                value.get("reply_content") or value.get("content")
+                            )
+                        ),
+                        None,
+                    )
+                    ticket_no = next(
+                        (
+                            str(value.get("ticket_no"))
+                            for value in context.values()
+                            if isinstance(value, dict) and value.get("ticket_no")
+                        ),
+                        task_input.get("ticket_no"),
+                    )
                     self._approvals.create_approval(
                         task_id=task_id,
                         execution_id=execution_id,
@@ -274,12 +293,17 @@ class TaskEngine:
                             "type": step.get("type"),
                             "tool_code": step.get("toolCode"),
                             "risk_level": risk.risk_level.value,
+                            "ticket_no": ticket_no,
+                            "draft_reply": draft_reply,
                         },
                         impact={
                             "task_id": str(task_id),
-                            "customer": (model.input or {}).get("customer"),
-                            "product": (model.input or {}).get("product"),
-                            "quantity": (model.input or {}).get("quantity"),
+                            "customer": task_input.get("customer") or task_input.get("customer_no"),
+                            "product": task_input.get("product"),
+                            "quantity": task_input.get("quantity"),
+                            "order_no": task_input.get("order_no"),
+                            "tracking_no": task_input.get("tracking_no"),
+                            "ticket_no": ticket_no,
                         },
                     )
                     self._session.commit()
@@ -472,6 +496,61 @@ class TaskEngine:
                 "provider": rag.get("provider"),
                 "fallback": rag.get("fallback"),
                 "recommendation": "已生成带来源的回答",
+            }
+
+        if agent_code == "customer-service-agent" or "客户回复" in title:
+            customer = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_customer"
+                ),
+                {},
+            )
+            order = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_order"
+                ),
+                {},
+            )
+            logistics = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "query_logistics"
+                ),
+                {},
+            )
+            ticket = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "create_ticket"
+                ),
+                {},
+            )
+            stalled_days = logistics.get("stalled_days")
+            location = logistics.get("current_location") or "转运中心"
+            customer_name = customer.get("name") or customer.get("customer_no") or "客户"
+            order_no = order.get("order_no") or task_input.get("order_no") or ""
+            tracking_no = logistics.get("tracking_no") or task_input.get("tracking_no") or ""
+            reply = (
+                f"{customer_name}您好，关于订单 {order_no}（运单 {tracking_no}），"
+                f"我们已核实包裹目前在{location}"
+                + (f"滞留约 {stalled_days} 天，" if stalled_days else "，")
+                + "已催促承运商优先处理并持续跟踪，给您带来不便敬请谅解。"
+            )
+            return {
+                "skill": title,
+                "status": "completed",
+                "reply_content": reply,
+                "content": reply,
+                "draft_reply": reply,
+                "ticket_no": ticket.get("ticket_no"),
+                "summary": f"已起草回复，待审批后发送（工单 {ticket.get('ticket_no') or '新建'}）",
+                "recommendation": reply,
             }
 
         if agent_code == "research-agent" or "研究报告" in title:
@@ -731,6 +810,59 @@ class TaskEngine:
                 actions=[{"type": "recommendation", "text": item} for item in recommendations],
                 need_human=False,
                 sources=list(skill_out.get("sources") or []),
+                error=None,
+                extra={
+                    "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                },
+            )
+        if agent_code == "customer-service-agent":
+            reply_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "reply_customer"
+                ),
+                {},
+            )
+            ticket_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == "create_ticket"
+                ),
+                {},
+            )
+            draft = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("reply_content")
+                ),
+                {},
+            )
+            ticket_no = ticket_out.get("ticket_no") or (reply_out.get("ticket") or {}).get("ticket_no")
+            summary = f"客诉处理完成，已回复工单 {ticket_no or ''}".strip()
+            return build_agent_run_result(
+                run_id=str(execution_id),
+                agent_id=str(agent.id) if agent else None,
+                task_id=str(task_id),
+                status="COMPLETED",
+                summary=summary,
+                result={
+                    "answer": draft.get("reply_content") or summary,
+                    "ticket_no": ticket_no,
+                    "reply": reply_out,
+                    "customer_no": ticket_out.get("customer_no"),
+                    "order_no": ticket_out.get("order_no"),
+                },
+                actions=[{"type": "reply_customer", "ticket_no": ticket_no}],
+                need_human=False,
+                sources=[
+                    {"title": "customers", "provider": "postgresql"},
+                    {"title": "orders", "provider": "postgresql"},
+                    {"title": "logistics", "provider": "postgresql"},
+                    {"title": "tickets", "provider": "postgresql"},
+                ],
                 error=None,
                 extra={
                     "steps_completed": len([s for s in steps if s.get("status") == "completed"]),

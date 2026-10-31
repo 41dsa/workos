@@ -18,11 +18,50 @@ TOOL_CODES = {
 }
 
 
+def _context_values(context: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not context:
+        return []
+    values: list[dict[str, Any]] = []
+    for value in context.values():
+        if isinstance(value, dict):
+            values.append(value)
+    return values
+
+
+def _find_ticket_no(payload: dict[str, Any], context: dict[str, Any] | None) -> str:
+    ticket_no = str(payload.get("ticket_no") or "").strip()
+    if ticket_no:
+        return ticket_no
+    for value in _context_values(context):
+        if value.get("tool") == "create_ticket" and value.get("ticket_no"):
+            return str(value["ticket_no"]).strip()
+        if value.get("ticket_no") and value.get("ok"):
+            return str(value["ticket_no"]).strip()
+    return ""
+
+
+def _find_reply_content(payload: dict[str, Any], context: dict[str, Any] | None) -> str:
+    content = str(
+        payload.get("content") or payload.get("reply") or payload.get("message") or ""
+    ).strip()
+    if content:
+        return content
+    for value in _context_values(context):
+        for key in ("reply_content", "content", "recommendation"):
+            text = value.get(key)
+            if isinstance(text, str) and text.strip() and value.get("skill"):
+                return text.strip()
+        if value.get("draft_reply"):
+            return str(value["draft_reply"]).strip()
+    return ""
+
+
 def execute_customer_service_tool(
     tool_code: str,
     input_data: dict[str, Any] | None,
     *,
     session: Session,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if tool_code not in TOOL_CODES:
         raise ValidationFailedError(f"未知客服 Tool: {tool_code}")
@@ -69,24 +108,33 @@ def execute_customer_service_tool(
             return {"ok": True, "tool": tool_code, **data}
 
         if tool_code == "create_ticket":
+            customer_no = str(payload.get("customer_no") or payload.get("customer_id") or "").strip()
+            subject = str(payload.get("subject") or payload.get("query") or "").strip()
+            if not subject:
+                subject = "客户服务工单"
+            description = payload.get("description") or payload.get("query")
+            category = payload.get("category")
+            if not category:
+                text = f"{subject} {description or ''}"
+                category = "logistics" if ("物流" in text or "滞留" in text) else "general"
             data = service.create_ticket(
-                customer_no=str(payload.get("customer_no") or payload.get("customer_id") or ""),
-                subject=str(payload.get("subject") or ""),
-                description=payload.get("description"),
+                customer_no=customer_no,
+                subject=subject,
+                description=description if isinstance(description, str) else None,
                 order_no=payload.get("order_no") or payload.get("order_id"),
-                category=payload.get("category"),
-                initial_message=payload.get("message") or payload.get("initial_message"),
+                category=str(category) if category else None,
+                initial_message=payload.get("message") or payload.get("initial_message") or description,
             )
             return {"ok": True, "tool": tool_code, **data}
 
         if tool_code == "reply_customer":
-            ticket_no = str(payload.get("ticket_no") or "").strip()
-            content = str(payload.get("content") or payload.get("reply") or payload.get("message") or "")
+            ticket_no = _find_ticket_no(payload, context)
+            content = _find_reply_content(payload, context)
             data = service.reply_ticket(
                 ticket_no,
                 content=content,
                 sender_type=str(payload.get("sender_type") or "agent"),
-                sender_name=payload.get("sender_name"),
+                sender_name=payload.get("sender_name") or "CS Agent",
             )
             return {"ok": True, "tool": tool_code, **data}
     except WorkOSError:

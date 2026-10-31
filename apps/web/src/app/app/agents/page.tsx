@@ -79,6 +79,9 @@ export default function AgentsPage() {
                   {agent.code === "research-agent" ? (
                     <div className="mt-2 text-xs text-primary">竞品研究 · web_search</div>
                   ) : null}
+                  {agent.code === "customer-service-agent" ? (
+                    <div className="mt-2 text-xs text-primary">客诉处理 · 回复需 R4 审批</div>
+                  ) : null}
                 </div>
                 <StatusBadge status={agent.status} />
               </div>

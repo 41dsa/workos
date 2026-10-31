@@ -129,3 +129,10 @@ Status: Done
 
 - `adapters/search` DuckDuckGo/Tavily 真实 HTTP；`web_search` Tool → ResearchService；`research-agent` Seed/Planner（R1/R2）；报告写入 Task.output + sources；Demo `competitor-research`。
 - 验收：`test_web_search` + `test_research_agent_phase3`；Task COMPLETED，timeline 含 `web_search`。
+
+## Stage 18 — 客服 Agent 闭环（CS Tools + R4 审批）
+
+Status: Done
+
+- `customer-service-agent` Planner：query → create_ticket(R3) → 起草回复 → reply_customer(R4)；上下文串联 ticket/content；Seed 绑定 5 CS Tools；Demo `cs-complaint`；侧栏恢复审批中心。
+- 验收：`test_cs_agent_phase18`；待审批不可 resume；approve 后 COMPLETED 且 timeline 含 reply_customer。

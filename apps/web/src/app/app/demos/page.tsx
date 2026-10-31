@@ -20,9 +20,12 @@ const SYSTEM_LABEL: Record<string, string> = {
   "cs-tickets": "客服工单表",
   "cs-logistics": "客服物流表",
   "web-search": "公开网页检索",
+  "cs-customers": "客服客户表",
+  "cs-tickets": "客服工单表",
 };
 
 const DEMO_CODE_LABEL: Record<string, string> = {
+  "cs-complaint": "客服物流投诉",
   inquiry: "客户询盘",
   "supplier-risk": "供应链风险",
   "knowledge-qa": "知识问答",
@@ -131,7 +134,7 @@ export default function DemosPage() {
         <div className="text-sm text-muted">端到端业务验收</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">企业业务演示</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          当前主推：知识问答、运营数据分析、竞品研究。询盘与供应链 Demo 已隐藏保留。
+          当前主推：客服投诉、知识问答、运营数据分析、竞品研究。询盘与供应链 Demo 已隐藏保留。
         </p>
       </section>
 
@@ -160,11 +163,17 @@ export default function DemosPage() {
                   type="button"
                   disabled={busy}
                   className="border border-ink bg-ink px-3 py-2 text-sm text-white disabled:opacity-50"
-                  onClick={() => void runDemo(demo.code, demo.code === "inquiry")}
+                  onClick={() =>
+                    void runDemo(demo.code, demo.code === "inquiry" || demo.code === "cs-complaint")
+                  }
                 >
-                  {busy ? "执行中…" : demo.code === "inquiry" ? "一键跑完（含审批）" : "启动 Demo"}
+                  {busy
+                    ? "执行中…"
+                    : demo.code === "inquiry" || demo.code === "cs-complaint"
+                      ? "一键跑完（含审批）"
+                      : "启动 Demo"}
                 </button>
-                {demo.code === "inquiry" ? (
+                {demo.code === "inquiry" || demo.code === "cs-complaint" ? (
                   <button
                     type="button"
                     disabled={busy}

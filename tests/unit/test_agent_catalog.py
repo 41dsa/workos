@@ -21,6 +21,7 @@ def test_demo_list_hides_inquiry_and_scm() -> None:
     assert is_demo_listed("knowledge-qa") is True
     assert is_demo_listed("ops-analytics") is True
     assert is_demo_listed("competitor-research") is True
+    assert is_demo_listed("cs-complaint") is True
     assert is_demo_listed("inquiry") is False
     assert is_demo_listed("supplier-risk") is False
 

@@ -47,6 +47,23 @@ def test_data_agent_plan_uses_stats_tools() -> None:
     assert all(step.risk_level in {"R1", "R2"} for step in plan.steps)
 
 
+def test_cs_agent_plan_ends_with_r4_reply() -> None:
+    plan = build_execution_plan(
+        task_id="task_cs",
+        agent_code="customer-service-agent",
+        input_data={"customer_no": "CUS10001", "order_no": "SO20261030001"},
+    )
+    assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
+        "query_customer",
+        "query_order",
+        "query_logistics",
+        "create_ticket",
+        "reply_customer",
+    ]
+    assert plan.steps[-1].risk_level == "R4"
+    assert plan.steps[-2].type == "skill"
+
+
 def test_research_agent_plan_uses_web_search() -> None:
     plan = build_execution_plan(
         task_id="task_research",

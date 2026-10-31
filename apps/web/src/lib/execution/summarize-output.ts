@@ -15,6 +15,11 @@ const TOOL_TITLE: Record<string, string> = {
   query_logistics_statistics: "统计物流",
   query_customer_statistics: "统计客户",
   web_search: "网页检索",
+  query_customer: "查询客户",
+  query_order: "查询订单",
+  query_logistics: "查询物流",
+  create_ticket: "创建工单",
+  reply_customer: "回复客户",
 };
 
 const TIER_LABEL: Record<string, string> = {

@@ -19,6 +19,7 @@ const BASE_NAV_SECTIONS: NavSection[] = [
       { href: "/app/copilot", label: "AI Copilot" },
       { href: "/app/demos", label: "业务演示" },
       { href: "/app/tasks", label: "我的任务" },
+      { href: "/app/approvals", label: "审批中心" },
     ],
   },
   {

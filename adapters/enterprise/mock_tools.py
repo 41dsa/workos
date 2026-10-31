@@ -30,7 +30,12 @@ def execute_mock_tool(
     if tool_code in TOOL_CODES:
         if session is None:
             raise ValueError(f"Tool {tool_code} requires a database session")
-        return execute_customer_service_tool(tool_code, merged_input, session=session)
+        return execute_customer_service_tool(
+            tool_code,
+            merged_input,
+            session=session,
+            context=context if isinstance(context, dict) else None,
+        )
 
     if tool_code in ANALYTICS_TOOL_CODES:
         if session is None:

@@ -21,6 +21,14 @@ from services.workflow_engine.service import WorkflowEngine
 
 DEMO_CATALOG: list[dict[str, Any]] = [
     {
+        "code": "cs-complaint",
+        "name": "Demo：客服物流投诉",
+        "description": "客服 Agent → 查客户/订单/物流 → 建工单 → 起草回复 → R4 审批 → 回复客户",
+        "agent_code": "customer-service-agent",
+        "systems": ["cs-customers", "cs-orders", "cs-logistics", "cs-tickets"],
+        "prompt": "帮我处理 CUS10001 订单 SO20261030001 物流滞留投诉",
+    },
+    {
         "code": "inquiry",
         "name": "Demo 1：客户询盘",
         "description": "销售 Agent → 查 CRM/ERP → 生成报价 → R4 审批 → 发送客户 → 留下 Trace",
@@ -90,6 +98,8 @@ class DemoService:
         auto_approve: bool = False,
     ) -> dict[str, Any]:
         demo = self.get_demo(code)
+        if code == "cs-complaint":
+            return self._run_cs_complaint(demo, user=user, auto_approve=auto_approve)
         if code == "inquiry":
             return self._run_inquiry(demo, user=user, auto_approve=auto_approve)
         if code == "supplier-risk":
@@ -107,6 +117,81 @@ class DemoService:
         if agent is None:
             raise NotFoundError(f"Agent 不存在: {code}")
         return agent
+
+    def _run_cs_complaint(
+        self,
+        demo: dict[str, Any],
+        *,
+        user: User,
+        auto_approve: bool,
+    ) -> dict[str, Any]:
+        agent = self._agent_by_code("customer-service-agent")
+        task = self._tasks.create_task(
+            title=demo["prompt"],
+            user_id=user.id,
+            agent_id=agent.id,
+            description="Stage18 Demo 客服物流投诉",
+            risk_level="R4",
+            input_data={
+                "query": demo["prompt"],
+                "customer_no": "CUS10001",
+                "order_no": "SO20261030001",
+                "tracking_no": "SF123456789",
+                "subject": "物流滞留投诉",
+                "description": "包裹在杭州转运中心滞留，请尽快处理",
+                "demo": "cs-complaint",
+            },
+            auto_start=True,
+        )
+        approval_id = None
+        if task.status == "WAITING_APPROVAL" and auto_approve:
+            pending = [
+                item
+                for item in self._approvals.list_approvals(status="pending")
+                if item.task_id == task.id
+            ]
+            if pending:
+                approval = self._approvals.approve(
+                    pending[0].id,
+                    approver_id=user.id,
+                    comment="Demo 自动批准回复客户",
+                )
+                approval_id = str(approval.id)
+                task = self._tasks.get_task(task.id)
+        elif task.status == "WAITING_APPROVAL":
+            pending = [
+                item
+                for item in self._approvals.list_approvals(status="pending")
+                if item.task_id == task.id
+            ]
+            if pending:
+                approval_id = str(pending[0].id)
+
+        timeline = self._tasks.timeline(task.id)
+        tool_codes = [
+            event.get("tool_code")
+            for event in timeline
+            if event.get("kind") == "tool_call" and event.get("tool_code")
+        ]
+        output = task.output if isinstance(task.output, dict) else {}
+        result = output.get("result") if isinstance(output.get("result"), dict) else {}
+        return {
+            "demo": demo,
+            "status": "completed" if task.status == "COMPLETED" else task.status,
+            "task_id": str(task.id),
+            "task_status": task.status,
+            "approval_id": approval_id,
+            "agent_code": agent.code,
+            "answer": result.get("answer") or output.get("summary"),
+            "ticket_no": result.get("ticket_no"),
+            "tool_codes": tool_codes,
+            "systems_touched": ["cs-customers", "cs-orders", "cs-logistics", "cs-tickets"],
+            "next_steps": (
+                ["打开任务与 Trace"]
+                if task.status == "COMPLETED"
+                else ["在审批中心批准回复客户", "或 Demo 勾选自动批准"]
+            ),
+        }
 
     def _run_inquiry(
         self,

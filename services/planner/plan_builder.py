@@ -92,6 +92,56 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
                 risk_level="R2",
             ),
         ]
+    elif agent_code == "customer-service-agent":
+        # CS complaint path: query PG → create ticket (R3) → draft → reply (R4 approval).
+        steps = [
+            PlanStep(
+                id="step_1",
+                title="查询客户",
+                type="tool",
+                tool_code="query_customer",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_2",
+                title="查询订单",
+                type="tool",
+                dependencies=["step_1"],
+                tool_code="query_order",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_3",
+                title="查询物流",
+                type="tool",
+                dependencies=["step_2"],
+                tool_code="query_logistics",
+                risk_level="R1",
+            ),
+            PlanStep(
+                id="step_4",
+                title="创建客服工单",
+                type="tool",
+                dependencies=["step_3"],
+                tool_code="create_ticket",
+                risk_level="R3",
+            ),
+            PlanStep(
+                id="step_5",
+                title="起草客户回复",
+                type="skill",
+                dependencies=["step_4"],
+                risk_level="R2",
+            ),
+            PlanStep(
+                id="step_6",
+                title="回复客户",
+                type="tool",
+                dependencies=["step_5"],
+                tool_code="reply_customer",
+                risk_level="R4",
+            ),
+        ]
     elif agent_code == "knowledge-agent":
         # Phase 1: WorkOS orchestrates; Dify Runtime owns RAG + LLM (R1/R2 auto, no forced approval).
         steps = [
