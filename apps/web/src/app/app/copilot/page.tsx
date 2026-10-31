@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge";
@@ -28,13 +28,17 @@ export default function CopilotPage() {
   const { user, loading, refresh } = useAuthSession();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [prompt, setPrompt] = useState(PRESETS[0]);
+  const [prompt, setPrompt] = useState("");
   const [agentId, setAgentId] = useState<string>("");
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [context, setContext] = useState<ContextBuild | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(activeTaskId, Boolean(activeTaskId));
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(
+    activeTaskId,
+    Boolean(activeTaskId),
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -44,8 +48,11 @@ export default function CopilotPage() {
         if (cancelled) return;
         setAgents(agentData);
         setTasks(taskData);
-        const sales = agentData.find((item) => item.code === "sales-agent");
-        setAgentId(sales?.id ?? agentData[0]?.id ?? "");
+        const preferred =
+          agentData.find((item) => item.code === "customer-service-agent")
+          ?? agentData.find((item) => item.code === "knowledge-agent")
+          ?? agentData[0];
+        setAgentId(preferred?.id ?? "");
         setError(null);
       })
       .catch((err: Error) => {
@@ -58,6 +65,19 @@ export default function CopilotPage() {
 
   const conversations = useMemo(() => tasks.slice(0, 12), [tasks]);
   const activeTask = tasks.find((task) => task.id === activeTaskId) ?? null;
+
+  function startNewSession() {
+    setActiveTaskId(null);
+    setTimeline([]);
+    setStatus(null);
+    setContext(null);
+    setPrompt("");
+    setError(null);
+    window.requestAnimationFrame(() => {
+      promptRef.current?.focus();
+      promptRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
 
   async function runPrompt() {
     if (!agentId || !prompt.trim()) return;
@@ -147,17 +167,97 @@ export default function CopilotPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-ink">AI Copilot</h1>
-        <p className="mt-1 text-sm text-muted">
-          会话 + 执行时间线 + 上下文；实时推送 {connected ? "已连接" : "轮询中"}。
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-ink">AI Copilot</h1>
+          <p className="mt-1 text-sm text-muted">
+            在下方输入需求并发起任务；左侧为历史任务会话。实时推送{" "}
+            {connected ? "已连接" : "轮询中"}。
+          </p>
+        </div>
+        <button
+          type="button"
+          className="border border-ink bg-ink px-4 py-2 text-sm text-white"
+          onClick={startNewSession}
+        >
+          新建会话
+        </button>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
+      {/* Composer first — always above the fold */}
+      <section className="space-y-3 border border-line bg-panel p-4">
+        <div className="text-sm font-medium text-ink">新建任务</div>
+        <div className="flex flex-wrap gap-2">
+          {PRESETS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className="border border-line px-2 py-1 text-xs hover:border-ink"
+              onClick={() => {
+                setPrompt(item);
+                promptRef.current?.focus();
+              }}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+        <textarea
+          ref={promptRef}
+          className="min-h-24 w-full border border-line bg-white p-3 text-sm"
+          placeholder="描述要交给 AI 员工处理的事情，例如：帮我处理 CUS10001 物流投诉…"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void runPrompt();
+            }
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            className="border border-line bg-white px-3 py-2 text-sm"
+            value={agentId}
+            onChange={(event) => setAgentId(event.target.value)}
+            aria-label="选择 AI 员工"
+          >
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {formatAgentName(agent)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="border border-ink bg-ink px-4 py-2 text-sm text-white disabled:opacity-60"
+            disabled={busy || !prompt.trim() || !agentId}
+            onClick={() => void runPrompt()}
+          >
+            {busy ? "执行中…" : "发起任务"}
+          </button>
+          <span className="text-xs text-muted">⌘/Ctrl + Enter 发送</span>
+          {activeTaskId ? (
+            <Link href={`/app/tasks/${activeTaskId}`} className="text-sm text-primary">
+              打开任务控制台
+            </Link>
+          ) : null}
+        </div>
+      </section>
+
       <div className="grid gap-4 xl:grid-cols-[240px_minmax(0,1fr)_280px]">
         <aside className="border border-line bg-panel p-3">
-          <div className="mb-3 text-sm font-medium">会话</div>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="text-sm font-medium">历史会话</div>
+            <button
+              type="button"
+              className="text-xs text-primary"
+              onClick={startNewSession}
+            >
+              + 新建
+            </button>
+          </div>
           <div className="space-y-2">
             {conversations.map((task) => (
               <button
@@ -177,61 +277,22 @@ export default function CopilotPage() {
                 </div>
               </button>
             ))}
+            {!conversations.length ? (
+              <p className="text-xs text-muted">暂无历史，在上方输入后发起任务。</p>
+            ) : null}
           </div>
         </aside>
 
         <section className="space-y-4 border border-line bg-panel p-4">
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className="border border-line px-2 py-1 text-xs"
-                onClick={() => setPrompt(item)}
-              >
-                {item}
-              </button>
-            ))}
+          <div className="flex items-center justify-between">
+            <h2 className="font-medium">执行时间线</h2>
+            {status ? <StatusBadge status={status} /> : null}
           </div>
-          <textarea
-            className="min-h-24 w-full border border-line bg-white p-3 text-sm"
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              className="border border-line bg-white px-3 py-2 text-sm"
-              value={agentId}
-              onChange={(event) => setAgentId(event.target.value)}
-            >
-              {agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {formatAgentName(agent)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="border border-ink bg-ink px-4 py-2 text-sm text-white disabled:opacity-60"
-              disabled={busy}
-              onClick={() => void runPrompt()}
-            >
-              {busy ? "执行中…" : "发起任务"}
-            </button>
-            {activeTaskId ? (
-              <Link href={`/app/tasks/${activeTaskId}`} className="text-sm text-primary">
-                打开任务控制台
-              </Link>
-            ) : null}
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-medium">执行时间线</h2>
-              {status ? <StatusBadge status={status} /> : null}
-            </div>
+          {activeTaskId ? (
             <ExecutionTimeline events={timeline} />
-          </div>
+          ) : (
+            <p className="text-sm text-muted">发起任务或点选历史会话后，这里展示执行过程。</p>
+          )}
         </section>
 
         <aside className="space-y-4 border border-line bg-panel p-4">
