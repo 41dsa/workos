@@ -285,6 +285,17 @@ class AgentPlatformRepository:
                 current_version.system_prompt = updates["system_prompt"]
             if "model_id" in updates:
                 current_version.model_id = updates["model_id"]
+            if "version_config" in updates and updates["version_config"] is not None:
+                merged = dict(current_version.config or {})
+                incoming = updates["version_config"]
+                if not isinstance(incoming, dict):
+                    raise ValueError("version_config must be an object")
+                for key, value in incoming.items():
+                    if value is None:
+                        merged.pop(key, None)
+                    else:
+                        merged[key] = value
+                current_version.config = merged
             if mark_draft:
                 current_version.status = "draft"
 

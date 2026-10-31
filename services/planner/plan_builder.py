@@ -129,7 +129,8 @@ def build_execution_plan(*, task_id: str, agent_code: str | None, input_data: di
             PlanStep(
                 id="step_5",
                 title="起草客户回复",
-                type="skill",
+                # WorkOS Tools 查数/建单；起草走 Runtime（Dify 工作流），失败回退本地模板。
+                type="runtime_draft",
                 dependencies=["step_4"],
                 risk_level="R2",
             ),

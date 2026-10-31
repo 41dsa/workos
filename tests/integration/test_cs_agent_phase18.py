@@ -111,6 +111,7 @@ def test_cs_task_waits_for_reply_approval_then_completes(
     assert "query_logistics" in tool_codes
     assert "create_ticket" in tool_codes
     assert "reply_customer" in tool_codes
+    assert tool_codes & {"runtime.cs_draft", "runtime.cs_draft_fallback"}
 
 
 def test_cs_demo_auto_approve(client: TestClient, auth_headers: dict[str, str]) -> None:

@@ -97,3 +97,5 @@ class AgentUpdateRequest(BaseModel):
     skill_ids: list[UUID] | None = None
     tool_ids: list[UUID] | None = None
     knowledge_space_ids: list[UUID] | None = None
+    # Merged into current AgentVersion.config (e.g. draft_resource_id for CS→Dify).
+    version_config: dict | None = None

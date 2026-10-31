@@ -61,7 +61,8 @@ def test_cs_agent_plan_ends_with_r4_reply() -> None:
         "reply_customer",
     ]
     assert plan.steps[-1].risk_level == "R4"
-    assert plan.steps[-2].type == "skill"
+    assert plan.steps[-2].type == "runtime_draft"
+    assert plan.steps[-2].title == "起草客户回复"
 
 
 def test_research_agent_plan_uses_web_search() -> None:

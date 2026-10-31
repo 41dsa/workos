@@ -11,7 +11,8 @@ from adapters.runtime.dify import extract_reply_from_outputs
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError, WorkOSError
 from domain.agent.result_protocol import build_agent_run_result, extract_sources_from_runtime_output
 from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
-from infrastructure.db.models.agent import AgentModel
+from infrastructure.db.models.agent import AgentModel, AgentVersionModel
+from infrastructure.db.models.runtime import RuntimeModel, RuntimeResourceModel
 from infrastructure.db.repositories.task_repository import TaskRepository
 from services.approval_service.service import ApprovalService
 from services.observability_service.service import ObservabilityService
@@ -235,6 +236,9 @@ class TaskEngine:
         agent = self._session.get(AgentModel, model.agent_id) if model.agent_id else None
         runtime_id = agent.runtime_id if agent else None
         agent_code = agent.code if agent else None
+        version_config = self._agent_version_config(agent)
+        if version_config:
+            context["agent_version_config"] = version_config
 
         try:
             for step in steps:
@@ -265,10 +269,22 @@ class TaskEngine:
                     task_input = model.input if isinstance(model.input, dict) else {}
                     draft_reply = next(
                         (
-                            str(value.get("reply_content") or value.get("content") or "")
+                            str(
+                                value.get("reply_content")
+                                or value.get("draft_reply")
+                                or value.get("content")
+                                or ""
+                            )
                             for value in context.values()
-                            if isinstance(value, dict) and value.get("skill") and (
-                                value.get("reply_content") or value.get("content")
+                            if isinstance(value, dict)
+                            and (
+                                value.get("skill")
+                                or value.get("kind") == "runtime_draft"
+                            )
+                            and (
+                                value.get("reply_content")
+                                or value.get("draft_reply")
+                                or value.get("content")
                             )
                         ),
                         None,
@@ -412,6 +428,16 @@ class TaskEngine:
 
         if step_type == "runtime_rag":
             return self._execute_runtime_rag(
+                step=step,
+                context=context,
+                task_id=task_id,
+                execution_id=execution_id,
+                runtime_id=runtime_id,
+                agent_code=agent_code,
+            )
+
+        if step_type == "runtime_draft":
+            return self._execute_runtime_draft(
                 step=step,
                 context=context,
                 task_id=task_id,
@@ -568,59 +594,7 @@ class TaskEngine:
             }
 
         if agent_code == "customer-service-agent" or "客户回复" in title:
-            customer = next(
-                (
-                    value
-                    for value in context.values()
-                    if isinstance(value, dict) and value.get("tool") == "query_customer"
-                ),
-                {},
-            )
-            order = next(
-                (
-                    value
-                    for value in context.values()
-                    if isinstance(value, dict) and value.get("tool") == "query_order"
-                ),
-                {},
-            )
-            logistics = next(
-                (
-                    value
-                    for value in context.values()
-                    if isinstance(value, dict) and value.get("tool") == "query_logistics"
-                ),
-                {},
-            )
-            ticket = next(
-                (
-                    value
-                    for value in context.values()
-                    if isinstance(value, dict) and value.get("tool") == "create_ticket"
-                ),
-                {},
-            )
-            stalled_days = logistics.get("stalled_days")
-            location = logistics.get("current_location") or "转运中心"
-            customer_name = customer.get("name") or customer.get("customer_no") or "客户"
-            order_no = order.get("order_no") or task_input.get("order_no") or ""
-            tracking_no = logistics.get("tracking_no") or task_input.get("tracking_no") or ""
-            reply = (
-                f"{customer_name}您好，关于订单 {order_no}（运单 {tracking_no}），"
-                f"我们已核实包裹目前在{location}"
-                + (f"滞留约 {stalled_days} 天，" if stalled_days else "，")
-                + "已催促承运商优先处理并持续跟踪，给您带来不便敬请谅解。"
-            )
-            return {
-                "skill": title,
-                "status": "completed",
-                "reply_content": reply,
-                "content": reply,
-                "draft_reply": reply,
-                "ticket_no": ticket.get("ticket_no"),
-                "summary": f"已起草回复，待审批后发送（工单 {ticket.get('ticket_no') or '新建'}）",
-                "recommendation": reply,
-            }
+            return self._compose_cs_local_draft(context=context, title=title)
 
         if agent_code == "research-agent" or "研究报告" in title:
             from services.research.service import ResearchService
@@ -1107,6 +1081,272 @@ class TaskEngine:
             "query": query,
             "hits": hits[:5],
         }
+
+    def _agent_version_config(self, agent: AgentModel | None) -> dict:
+        if agent is None:
+            return {}
+        from sqlalchemy import select
+
+        version = self._session.scalars(
+            select(AgentVersionModel).where(
+                AgentVersionModel.agent_id == agent.id,
+                AgentVersionModel.version == agent.current_version,
+            )
+        ).first()
+        if version is None:
+            return {}
+        return dict(version.config or {})
+
+    def _cs_context_bundles(self, context: dict) -> tuple[dict, dict, dict, dict, dict]:
+        task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+
+        def _pick(tool_code: str) -> dict:
+            return next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("tool") == tool_code
+                ),
+                {},
+            )
+
+        return (
+            task_input,
+            _pick("query_customer"),
+            _pick("query_order"),
+            _pick("query_logistics"),
+            _pick("create_ticket"),
+        )
+
+    def _compose_cs_local_draft(self, *, context: dict, title: str = "起草客户回复") -> dict:
+        task_input, customer, order, logistics, ticket = self._cs_context_bundles(context)
+        stalled_days = logistics.get("stalled_days")
+        location = logistics.get("current_location") or "转运中心"
+        customer_name = customer.get("name") or customer.get("customer_no") or "客户"
+        order_no = order.get("order_no") or task_input.get("order_no") or ""
+        tracking_no = logistics.get("tracking_no") or task_input.get("tracking_no") or ""
+        reply = (
+            f"{customer_name}您好，关于订单 {order_no}（运单 {tracking_no}），"
+            f"我们已核实包裹目前在{location}"
+            + (f"滞留约 {stalled_days} 天，" if stalled_days else "，")
+            + "已催促承运商优先处理并持续跟踪，给您带来不便敬请谅解。"
+        )
+        return {
+            "skill": title,
+            "kind": "runtime_draft",
+            "status": "completed",
+            "provider": "workos-template",
+            "fallback": True,
+            "reply_content": reply,
+            "content": reply,
+            "draft_reply": reply,
+            "ticket_no": ticket.get("ticket_no"),
+            "summary": f"已起草回复，待审批后发送（工单 {ticket.get('ticket_no') or '新建'}）",
+            "recommendation": reply,
+        }
+
+    def _resolve_draft_resource_id(
+        self,
+        *,
+        runtime_id: UUID,
+        version_config: dict,
+    ) -> UUID | None:
+        raw = version_config.get("draft_resource_id")
+        if raw:
+            try:
+                resource_uuid = UUID(str(raw))
+            except ValueError:
+                resource_uuid = None
+            if resource_uuid is not None:
+                model = self._session.get(RuntimeResourceModel, resource_uuid)
+                if model is not None and model.runtime_id == runtime_id and model.status == "active":
+                    return model.id
+
+        external = str(version_config.get("draft_resource_external_id") or "cs-reply-draft")
+        from sqlalchemy import select
+
+        statement = (
+            select(RuntimeResourceModel)
+            .where(
+                RuntimeResourceModel.runtime_id == runtime_id,
+                RuntimeResourceModel.resource_id == external,
+                RuntimeResourceModel.status == "active",
+            )
+            .limit(1)
+        )
+        found = self._session.scalars(statement).first()
+        return found.id if found else None
+
+    def _execute_runtime_draft(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        task_id: UUID,
+        execution_id: UUID,
+        runtime_id: UUID | None,
+        agent_code: str | None,
+    ) -> dict:
+        """CS 起草：优先 Agent 绑定的 Runtime Resource（Dify 工作流），失败回退本地模板。"""
+        local = self._compose_cs_local_draft(context=context, title=str(step.get("title") or "起草客户回复"))
+        timer = perf_counter()
+        started = datetime.now(UTC)
+        version_config = context.get("agent_version_config")
+        if not isinstance(version_config, dict):
+            version_config = {}
+
+        runtime_model = self._session.get(RuntimeModel, runtime_id) if runtime_id else None
+        can_call = (
+            runtime_model is not None
+            and runtime_model.status == "active"
+            and (
+                runtime_model.provider != "dify"
+                or bool((runtime_model.endpoint or "").strip())
+            )
+        )
+
+        if can_call and runtime_id is not None:
+            task_input, customer, order, logistics, ticket = self._cs_context_bundles(context)
+            resource_id = self._resolve_draft_resource_id(
+                runtime_id=runtime_id,
+                version_config=version_config,
+            )
+            query = str(
+                task_input.get("query")
+                or task_input.get("subject")
+                or task_input.get("description")
+                or "请根据客户与物流信息起草客服回复"
+            )
+            draft_prompt = (
+                "你是企业客服助手。根据以下结构化信息起草一段对客户的正式回复，"
+                "语气礼貌、说明现状与跟进动作，不要编造未提供的事实。\n"
+                f"用户诉求：{query}\n"
+                f"客户：{customer}\n"
+                f"订单：{order}\n"
+                f"物流：{logistics}\n"
+                f"工单：{ticket}\n"
+                f"本地参考稿：{local.get('reply_content')}"
+            )
+            try:
+                from services.runtime_gateway.gateway import RuntimeGateway
+
+                result = RuntimeGateway(self._session).execute_sync(
+                    runtime_id,
+                    input_data={
+                        "inputs": {
+                            "query": query,
+                            "question": query,
+                            "user_message": query,
+                            "draft_prompt": draft_prompt,
+                            "customer_no": customer.get("customer_no")
+                            or task_input.get("customer_no"),
+                            "order_no": order.get("order_no") or task_input.get("order_no"),
+                            "tracking_no": logistics.get("tracking_no")
+                            or task_input.get("tracking_no"),
+                            "ticket_no": ticket.get("ticket_no"),
+                            "customer_name": customer.get("name"),
+                            "logistics_status": logistics.get("status")
+                            or logistics.get("current_location"),
+                            "local_draft": local.get("reply_content"),
+                        },
+                        "query": query,
+                        "text": draft_prompt,
+                        "user": str(
+                            context.get("user_id")
+                            or (context.get("user") or {}).get("id")
+                            or "workos"
+                        ),
+                    },
+                    context={
+                        "agent_code": agent_code,
+                        "step_type": "runtime_draft",
+                        "user_id": str(context.get("user_id") or "workos"),
+                    },
+                    resource_id=resource_id,
+                )
+                duration_ms = int((perf_counter() - timer) * 1000)
+                output = result.output if isinstance(result.output, dict) else {}
+                reply = None
+                if isinstance(output.get("reply"), str) and output["reply"].strip():
+                    reply = output["reply"].strip()
+                elif isinstance(output.get("outputs"), dict):
+                    extracted = extract_reply_from_outputs(output["outputs"])
+                    if isinstance(extracted, str) and extracted.strip():
+                        reply = extracted.strip()
+                elif isinstance(output.get("message"), str) and output["message"].strip():
+                    # MockRuntime 等无 reply 字段时的弱兼容
+                    reply = None
+
+                payload = {
+                    "kind": "runtime_draft",
+                    "status": result.status,
+                    "provider": result.provider or (runtime_model.provider if runtime_model else None),
+                    "fallback": False,
+                    "reply_content": reply,
+                    "content": reply,
+                    "draft_reply": reply,
+                    "ticket_no": ticket.get("ticket_no"),
+                    "summary": (
+                        f"已通过 Runtime 起草回复，待审批后发送（工单 {ticket.get('ticket_no') or '新建'}）"
+                        if reply
+                        else "Runtime 起草未返回正文，将回退本地模板"
+                    ),
+                    "recommendation": reply,
+                    "runtime": output,
+                    "error": result.error,
+                    "duration_ms": duration_ms,
+                    "provider_ref": result.provider_ref,
+                    "resource_id": str(resource_id) if resource_id else None,
+                }
+                self._repo.add_tool_call(
+                    task_id=task_id,
+                    execution_id=execution_id,
+                    step_id=step.get("id"),
+                    tool_code="runtime.cs_draft",
+                    status="success" if result.status == "success" and reply else "error",
+                    input_data={
+                        "query": query,
+                        "resource_id": str(resource_id) if resource_id else None,
+                    },
+                    output=payload,
+                    error=result.error,
+                    duration_ms=duration_ms,
+                    started_at=started,
+                    completed_at=datetime.now(UTC),
+                )
+                if result.status == "success" and reply:
+                    return payload
+            except Exception as exc:  # noqa: BLE001 — draft must not fail the whole CS task
+                duration_ms = int((perf_counter() - timer) * 1000)
+                self._repo.add_tool_call(
+                    task_id=task_id,
+                    execution_id=execution_id,
+                    step_id=step.get("id"),
+                    tool_code="runtime.cs_draft",
+                    status="error",
+                    input_data={"runtime_id": str(runtime_id)},
+                    output={"fallback": True},
+                    error={"message": str(exc)},
+                    duration_ms=duration_ms,
+                    started_at=started,
+                    completed_at=datetime.now(UTC),
+                )
+
+        duration_ms = int((perf_counter() - timer) * 1000)
+        local = {**local, "duration_ms": duration_ms, "fallback": True}
+        self._repo.add_tool_call(
+            task_id=task_id,
+            execution_id=execution_id,
+            step_id=step.get("id"),
+            tool_code="runtime.cs_draft_fallback",
+            status="success",
+            input_data={"reason": "runtime_unavailable_or_empty_reply"},
+            output=local,
+            duration_ms=duration_ms,
+            started_at=started,
+            completed_at=datetime.now(UTC),
+        )
+        return local
 
     def _execute_runtime_rag(
         self,

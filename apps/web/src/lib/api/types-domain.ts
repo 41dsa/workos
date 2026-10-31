@@ -19,6 +19,7 @@ export type Agent = {
     status: string;
     system_prompt?: string | null;
     model_id?: string | null;
+    config?: Record<string, unknown>;
   }>;
 };
 

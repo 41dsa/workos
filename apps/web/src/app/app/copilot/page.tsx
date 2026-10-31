@@ -19,9 +19,9 @@ type ContextBuild = {
 };
 
 const PRESETS = [
-  "处理 ACME 500台 X100 询盘",
+  "帮我处理 CUS10001 订单 SO20261030001 物流滞留投诉",
   "X100 售后政策是什么？",
-  "Supplier A 延期，帮我评估供应链风险",
+  "写一篇 X100 智能电热水壶公众号种草文案",
 ];
 
 export default function CopilotPage() {
@@ -113,6 +113,9 @@ export default function CopilotPage() {
       });
       setContext(contextData);
 
+      const customerNo = prompt.match(/CUS\d+/i)?.[0]?.toUpperCase();
+      const orderNo = prompt.match(/SO\d+/i)?.[0]?.toUpperCase();
+      const trackingNo = prompt.match(/SF\d+/i)?.[0]?.toUpperCase();
       const task = await apiClient.post<Task>("/tasks", {
         title: prompt.slice(0, 120),
         description: "由 Copilot 发起",
@@ -123,6 +126,9 @@ export default function CopilotPage() {
           customer: prompt.includes("ACME") ? "ACME" : undefined,
           product: prompt.includes("X100") ? "X100" : undefined,
           quantity: prompt.includes("500") ? 500 : undefined,
+          customer_no: customerNo,
+          order_no: orderNo,
+          tracking_no: trackingNo,
         },
         auto_start: true,
       });

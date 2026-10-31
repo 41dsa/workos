@@ -38,6 +38,8 @@ RUNTIME_LANGGRAPH_ID = uuid.UUID("55555555-5555-5555-5555-555555555514")
 RUNTIME_DIFY_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555521")
 RUNTIME_COZE_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555522")
 RUNTIME_LANGGRAPH_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555524")
+# CS Agent 起草回复绑定的 Dify Workflow Resource（外部 resource_id 可在运行时页改成真实 workflow id）
+RUNTIME_DIFY_CS_DRAFT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555523")
 
 TOOL_IDS = {
     "CRM.getCustomer": uuid.UUID("66666666-6666-6666-6666-666666666601"),
@@ -92,6 +94,12 @@ AGENT_DEFS = [
         "role": "客服数字员工",
         "department_id": DEPT_OPS_ID,
         "risk_level": "R4",
+        # 查单/建单走 WorkOS Tools；起草走 Dify Runtime Resource（未接通时回退本地模板）
+        "runtime_id": RUNTIME_DIFY_ID,
+        "version_config": {
+            "draft_resource_id": str(RUNTIME_DIFY_CS_DRAFT_RESOURCE_ID),
+            "draft_resource_external_id": "cs-reply-draft",
+        },
         "skill_ids": [SKILL_CS_COMPLAINT_ID],
         "tool_codes": [],
         "knowledge_ids": [KNOWLEDGE_PRODUCT_ID],
@@ -371,6 +379,26 @@ def seed() -> None:
                         "customer": {"type": "string"},
                         "product": {"type": "string"},
                         "quantity": {"type": "number"},
+                    },
+                },
+                {"reply": {"type": "string"}},
+            ),
+            (
+                RUNTIME_DIFY_CS_DRAFT_RESOURCE_ID,
+                RUNTIME_DIFY_ID,
+                "workflow",
+                "cs-reply-draft",
+                "客服回复起草",
+                {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "draft_prompt": {"type": "string"},
+                        "customer_no": {"type": "string"},
+                        "order_no": {"type": "string"},
+                        "tracking_no": {"type": "string"},
+                        "ticket_no": {"type": "string"},
+                        "local_draft": {"type": "string"},
                     },
                 },
                 {"reply": {"type": "string"}},
@@ -717,6 +745,7 @@ def seed() -> None:
 
         for agent_def in AGENT_DEFS:
             agent_runtime_id = agent_def.get("runtime_id", RUNTIME_MOCK_ID)
+            version_config = dict(agent_def.get("version_config") or {})
             existing_agent = session.get(AgentModel, agent_def["id"])
             if existing_agent is not None:
                 existing_agent.name = agent_def["name"]
@@ -725,6 +754,16 @@ def seed() -> None:
                 existing_agent.role = agent_def["role"]
                 existing_agent.runtime_id = agent_runtime_id
                 existing_agent.risk_level = agent_def["risk_level"]
+                current_version = session.scalar(
+                    select(AgentVersionModel).where(
+                        AgentVersionModel.agent_id == agent_def["id"],
+                        AgentVersionModel.version == existing_agent.current_version,
+                    )
+                )
+                if current_version is not None and version_config:
+                    merged = dict(current_version.config or {})
+                    merged.update(version_config)
+                    current_version.config = merged
                 for tool_code in agent_def["tool_codes"]:
                     _ensure_agent_tool(
                         session,
@@ -756,7 +795,7 @@ def seed() -> None:
                     version=1,
                     model_id=MODEL_MOCK_ID,
                     system_prompt=f"You are {agent_def['name']}.",
-                    config={},
+                    config=version_config,
                     status="published",
                     created_by=ALLEN_ID,
                 )

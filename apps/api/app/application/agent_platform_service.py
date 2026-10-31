@@ -93,6 +93,8 @@ class AgentPlatformService:
             agent = self._repo.update_agent(agent_id, updates, mark_draft=True)
         except KeyError as exc:
             raise NotFoundError("Agent 不存在") from exc
+        except ValueError as exc:
+            raise ValidationFailedError(str(exc)) from exc
 
         from services.audit_service.service import AuditService
 
