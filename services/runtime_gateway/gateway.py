@@ -253,15 +253,31 @@ class RuntimeGateway:
         resource: RuntimeResourceModel | None = None,
     ) -> RuntimeConfig:
         extra = dict(model.config or {})
+        auth = dict(model.auth_config or {})
+        endpoint = model.endpoint
         if resource is not None:
+            meta = dict(resource.metadata_ or {})
             extra["resource_type"] = resource.resource_type
             extra["resource_external_id"] = resource.resource_id
-            extra["resource_metadata"] = resource.metadata_ or {}
+            # Per-resource provider config (do not put secrets into extra for logs)
+            for key in ("bot_id", "workflow_id", "app_id", "graph_id", "assistant_id", "streaming"):
+                if key in meta and meta[key] is not None:
+                    extra[key] = meta[key]
+            # Each Dify/Coze app can have its own API Key — Resource overrides Runtime
+            resource_key = meta.get("api_key") or meta.get("token")
+            if isinstance(resource_key, str) and resource_key.strip():
+                auth["api_key"] = resource_key.strip()
+            resource_endpoint = meta.get("endpoint")
+            if isinstance(resource_endpoint, str) and resource_endpoint.strip():
+                endpoint = resource_endpoint.strip()
+            # Strip secrets from metadata copy used in context
+            safe_meta = {k: v for k, v in meta.items() if k not in {"api_key", "token"}}
+            extra["resource_metadata"] = safe_meta
         return RuntimeConfig(
             runtime_id=str(model.id),
             provider=model.provider,
-            endpoint=model.endpoint,
-            auth_config=model.auth_config or {},
+            endpoint=endpoint,
+            auth_config=auth,
             capabilities=list(model.capabilities or []),
             extra=extra,
         )

@@ -83,6 +83,7 @@ export type RuntimeResource = {
   output_schema: Record<string, unknown>;
   status: string;
   metadata?: Record<string, unknown>;
+  has_api_key?: boolean;
 };
 
 export type RuntimeExecution = {

@@ -110,11 +110,18 @@ export default function RuntimesPage() {
     api_key: "",
     config_json: "{}",
   });
+  const [newResource, setNewResource] = useState({
+    name: "",
+    resource_type: "workflow",
+    resource_id: "",
+    api_key: "",
+  });
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const selected = runtimes.find((item) => item.id === selectedId) ?? null;
+  const activeResources = resources.filter((item) => item.status === "active");
 
   async function loadRuntimes() {
     const data = await apiClient.get<Runtime[]>("/runtimes");
@@ -157,6 +164,12 @@ export default function RuntimesPage() {
       endpoint: selected.endpoint ?? "",
       api_key: "",
       config_json: JSON.stringify(selected.config ?? {}, null, 2),
+    });
+    setNewResource({
+      name: "",
+      resource_type: defaultResourceType(selected.provider),
+      resource_id: "",
+      api_key: "",
     });
     setHealth(null);
     setTestResult(null);
@@ -224,6 +237,71 @@ export default function RuntimesPage() {
       setTab("健康");
     } catch (err) {
       setError(err instanceof Error ? err.message : "健康检查失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function defaultResourceType(provider: string): string {
+    if (provider === "dify" || provider === "n8n") return "workflow";
+    if (provider === "coze") return "bot";
+    if (provider === "langgraph") return "graph";
+    return "custom";
+  }
+
+  async function createResource() {
+    if (!selected) return;
+    const name = newResource.name.trim();
+    const resourceId = newResource.resource_id.trim();
+    if (!name || !resourceId) {
+      setError("请填写资源名称与外部 resource_id（如 Dify App/Workflow 标识）");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await apiClient.post<RuntimeResource>(
+        `/runtimes/${selected.id}/resources`,
+        {
+          name,
+          resource_type: newResource.resource_type || defaultResourceType(selected.provider),
+          resource_id: resourceId,
+          version: "1",
+          api_key: newResource.api_key.trim() || undefined,
+          metadata: {},
+          status: "active",
+        },
+      );
+      setMessage(`已登记资源：${created.name}`);
+      setError(null);
+      setNewResource({
+        name: "",
+        resource_type: defaultResourceType(selected.provider),
+        resource_id: "",
+        api_key: "",
+      });
+      await loadResources(selected.id);
+      await loadRuntimes();
+      setSelectedResourceId(created.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "登记资源失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deactivateResource(resource: RuntimeResource) {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await apiClient.put<RuntimeResource>(
+        `/runtimes/${selected.id}/resources/${resource.id}`,
+        { status: "inactive" },
+      );
+      setMessage(`已停用资源：${resource.name}`);
+      await loadResources(selected.id);
+      await loadRuntimes();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "停用失败");
     } finally {
       setBusy(false);
     }
@@ -423,34 +501,125 @@ export default function RuntimesPage() {
               ) : null}
 
               {tab === "资源" ? (
-                <div className="space-y-3 text-sm">
+                <div className="space-y-4 text-sm">
                   <p className="text-muted">
-                    Runtime Resources（如 Dify Workflow A/B/C）。此处只做登记与选择，不编辑工作流图。
+                    一个 Runtime 可挂多条 Resource（Workflow A/B/C）。每条可单独配置 API
+                    Key（Dify 每个应用一把 Key）。此处只登记，不编辑厂商工作流图。
                   </p>
-                  {resources.length === 0 ? (
-                    <p className="text-muted">暂无资源，请先 Seed 或通过 API 创建。</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {resources.map((resource) => (
-                        <button
+                  <div className="space-y-2">
+                    {resources.length === 0 ? (
+                      <p className="text-muted">暂无资源，请在下方登记。</p>
+                    ) : (
+                      resources.map((resource) => (
+                        <div
                           key={resource.id}
-                          type="button"
-                          className={`block w-full border px-3 py-2 text-left ${
+                          className={`border px-3 py-2 ${
                             selectedResourceId === resource.id
                               ? "border-ink bg-surface"
                               : "border-line bg-white"
-                          }`}
-                          onClick={() => setSelectedResourceId(resource.id)}
+                          } ${resource.status !== "active" ? "opacity-60" : ""}`}
                         >
-                          <div className="font-medium">{resource.name}</div>
-                          <div className="text-xs text-muted">
-                            {resource.resource_type} · {resource.resource_id}
-                            {resource.version ? ` · v${resource.version}` : ""}
-                          </div>
-                        </button>
-                      ))}
+                          <button
+                            type="button"
+                            className="w-full text-left"
+                            onClick={() => setSelectedResourceId(resource.id)}
+                          >
+                            <div className="font-medium">{resource.name}</div>
+                            <div className="text-xs text-muted">
+                              {resource.resource_type} · {resource.resource_id}
+                              {resource.version ? ` · v${resource.version}` : ""}
+                              {" · "}
+                              {resource.status === "active" ? "启用" : "停用"}
+                              {" · "}
+                              {resource.has_api_key ? "独立 Key 已配" : "使用 Runtime Key"}
+                            </div>
+                          </button>
+                          {resource.status === "active" ? (
+                            <button
+                              type="button"
+                              className="mt-2 text-xs text-danger underline"
+                              disabled={busy}
+                              onClick={() => void deactivateResource(resource)}
+                            >
+                              停用
+                            </button>
+                          ) : null}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="space-y-2 border border-line bg-white p-3">
+                    <div className="font-medium text-ink">登记新资源</div>
+                    <label className="block text-xs">
+                      <span className="text-muted">名称</span>
+                      <input
+                        className="mt-1 w-full border border-line px-2 py-1.5"
+                        placeholder="例如：客服工单 Workflow"
+                        value={newResource.name}
+                        onChange={(event) =>
+                          setNewResource((prev) => ({ ...prev, name: event.target.value }))
+                        }
+                      />
+                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-xs">
+                        <span className="text-muted">类型</span>
+                        <select
+                          className="mt-1 w-full border border-line px-2 py-1.5"
+                          value={newResource.resource_type}
+                          onChange={(event) =>
+                            setNewResource((prev) => ({
+                              ...prev,
+                              resource_type: event.target.value,
+                            }))
+                          }
+                        >
+                          <option value="workflow">workflow</option>
+                          <option value="bot">bot</option>
+                          <option value="graph">graph</option>
+                          <option value="agent">agent</option>
+                          <option value="custom">custom</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs">
+                        <span className="text-muted">外部 resource_id</span>
+                        <input
+                          className="mt-1 w-full border border-line px-2 py-1.5"
+                          placeholder="唯一标识，如 after-sales-wf"
+                          value={newResource.resource_id}
+                          onChange={(event) =>
+                            setNewResource((prev) => ({
+                              ...prev,
+                              resource_id: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
                     </div>
-                  )}
+                    <label className="block text-xs">
+                      <span className="text-muted">
+                        本资源 API Key（可选；Dify 多应用时每条 Workflow 各自一把）
+                      </span>
+                      <input
+                        type="password"
+                        className="mt-1 w-full border border-line px-2 py-1.5"
+                        autoComplete="off"
+                        value={newResource.api_key}
+                        onChange={(event) =>
+                          setNewResource((prev) => ({ ...prev, api_key: event.target.value }))
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="border border-ink bg-ink px-3 py-1.5 text-xs text-white disabled:opacity-60"
+                      disabled={busy}
+                      onClick={() => void createResource()}
+                    >
+                      添加资源
+                    </button>
+                  </div>
                 </div>
               ) : null}
 
@@ -525,12 +694,15 @@ export default function RuntimesPage() {
                       value={selectedResourceId}
                       onChange={(event) => setSelectedResourceId(event.target.value)}
                     >
-                      {resources.map((resource) => (
+                      {activeResources.map((resource) => (
                         <option key={resource.id} value={resource.id}>
                           {resource.name}（{resource.resource_type}/{resource.resource_id}）
                         </option>
                       ))}
                     </select>
+                    {activeResources.length === 0 ? (
+                      <p className="mt-1 text-xs text-muted">请先在「资源」页登记至少一条</p>
+                    ) : null}
                   </label>
                   <label className="block">
                     <span className="text-xs text-muted">inputs（对齐 Dify curl inputs）</span>

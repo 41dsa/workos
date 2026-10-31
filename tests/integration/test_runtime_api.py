@@ -127,6 +127,29 @@ def test_dify_runtime_resources_and_executions(
     items = resources.json()["data"]
     assert any(item["resource_type"] == "workflow" for item in items)
 
+    created = client.post(
+        f"/api/v1/runtimes/{dify['id']}/resources",
+        headers=auth_headers,
+        json={
+            "name": "售后工单 Workflow",
+            "resource_type": "workflow",
+            "resource_id": "after-sales-wf",
+            "api_key": "app-resource-key",
+            "metadata": {"app_id": "app-after-sales"},
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()["data"]
+    assert body["name"] == "售后工单 Workflow"
+    assert body["has_api_key"] is True
+    assert "api_key" not in body.get("metadata", {})
+
+    listed = client.get(
+        f"/api/v1/runtimes/{dify['id']}/resources",
+        headers=auth_headers,
+    ).json()["data"]
+    assert len(listed) >= 2
+
     executions = client.get(
         f"/api/v1/runtimes/{dify['id']}/executions",
         headers=auth_headers,

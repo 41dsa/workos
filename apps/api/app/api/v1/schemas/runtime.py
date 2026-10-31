@@ -39,6 +39,7 @@ class RuntimeResourceOut(BaseModel):
     output_schema: dict[str, Any] = Field(default_factory=dict)
     status: str
     metadata: dict[str, Any] = Field(default_factory=dict)
+    has_api_key: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -51,6 +52,10 @@ class RuntimeResourceCreateRequest(BaseModel):
     input_schema: dict[str, Any] = Field(default_factory=dict)
     output_schema: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    api_key: str | None = Field(
+        default=None,
+        description="可选：该 Resource 独立凭证（如 Dify 每个 Workflow App 一把 Key）",
+    )
     status: str = "active"
 
 
@@ -62,6 +67,7 @@ class RuntimeResourceUpdateRequest(BaseModel):
     input_schema: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
+    api_key: str | None = None
     status: str | None = None
 
 

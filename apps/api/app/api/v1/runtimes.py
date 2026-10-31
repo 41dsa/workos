@@ -39,7 +39,16 @@ def _runtime_out(item, *, resource_count: int = 0) -> dict:
     return data.model_dump(mode="json")
 
 
+def _safe_resource_metadata(metadata: dict | None) -> dict:
+    meta = dict(metadata or {})
+    meta.pop("api_key", None)
+    meta.pop("token", None)
+    return meta
+
+
 def _resource_out(item) -> dict:
+    meta = dict(item.metadata or {})
+    has_key = bool(meta.get("api_key") or meta.get("token"))
     return RuntimeResourceOut(
         id=item.id,
         runtime_id=item.runtime_id,
@@ -50,7 +59,8 @@ def _resource_out(item) -> dict:
         input_schema=item.input_schema or {},
         output_schema=item.output_schema or {},
         status=item.status,
-        metadata=item.metadata or {},
+        metadata=_safe_resource_metadata(meta),
+        has_api_key=has_key,
         created_at=item.created_at,
         updated_at=item.updated_at,
     ).model_dump(mode="json")
@@ -145,6 +155,9 @@ def create_resource(
 ) -> dict:
     identity_service.require_permission(current_user, "agent", "write")
     gateway = RuntimeGateway(session)
+    metadata = dict(payload.metadata or {})
+    if payload.api_key and payload.api_key.strip():
+        metadata["api_key"] = payload.api_key.strip()
     item = gateway.create_resource(
         runtime_id,
         resource_type=payload.resource_type,
@@ -153,7 +166,7 @@ def create_resource(
         version=payload.version,
         input_schema=payload.input_schema,
         output_schema=payload.output_schema,
-        metadata=payload.metadata,
+        metadata=metadata,
         status=payload.status,
     )
     return success_response(
@@ -177,6 +190,18 @@ def update_resource(
     if not updates:
         raise ValidationFailedError("未提供可更新字段")
     gateway = RuntimeGateway(session)
+    api_key = updates.pop("api_key", None)
+    if "metadata" in updates or api_key is not None:
+        current = gateway.get_resource(runtime_id, resource_id)
+        meta = dict(updates.get("metadata") if "metadata" in updates else current.metadata or {})
+        if api_key is not None:
+            key = (api_key or "").strip()
+            if key:
+                meta["api_key"] = key
+            else:
+                meta.pop("api_key", None)
+                meta.pop("token", None)
+        updates["metadata"] = meta
     item = gateway.update_resource(runtime_id, resource_id, updates)
     return success_response(
         _resource_out(item),
