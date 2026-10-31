@@ -26,7 +26,16 @@ type ExecuteResult = {
 type Draft = {
   endpoint: string;
   api_key: string;
+  inputs_json: string;
+  user: string;
 };
+
+const DEFAULT_WORKFLOW_INPUTS = `{
+  "query": "处理 ACME 500台 X100 询盘",
+  "customer": "ACME",
+  "product": "X100",
+  "quantity": 500
+}`;
 
 const PROVIDER_HINT: Record<string, string> = {
   dify: "Docker API 用 http://host.docker.internal；本机 API 用 http://localhost",
@@ -35,6 +44,28 @@ const PROVIDER_HINT: Record<string, string> = {
   langgraph: "例如 https://langgraph.example.com",
   custom: "Mock 使用 mock://runtime；其它填 HTTP Base URL",
 };
+
+function inputsStorageKey(runtimeId: string) {
+  return `workos.runtime.inputs.${runtimeId}`;
+}
+
+function loadStoredInputs(runtimeId: string): string {
+  if (typeof window === "undefined") return DEFAULT_WORKFLOW_INPUTS;
+  try {
+    return localStorage.getItem(inputsStorageKey(runtimeId)) || DEFAULT_WORKFLOW_INPUTS;
+  } catch {
+    return DEFAULT_WORKFLOW_INPUTS;
+  }
+}
+
+function emptyDraft(runtime?: Runtime): Draft {
+  return {
+    endpoint: runtime?.endpoint ?? "",
+    api_key: "",
+    inputs_json: runtime ? loadStoredInputs(runtime.id) : DEFAULT_WORKFLOW_INPUTS,
+    user: "allen",
+  };
+}
 
 export default function RuntimesPage() {
   const { user, loading, refresh } = useAuthSession();
@@ -45,6 +76,7 @@ export default function RuntimesPage() {
   const [executeById, setExecuteById] = useState<Record<string, ExecuteResult>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [paramsOpenId, setParamsOpenId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 
   async function loadRuntimes() {
@@ -54,7 +86,12 @@ export default function RuntimesPage() {
       const next = { ...prev };
       for (const item of data) {
         if (!next[item.id]) {
-          next[item.id] = { endpoint: item.endpoint ?? "", api_key: "" };
+          next[item.id] = emptyDraft(item);
+        } else {
+          next[item.id] = {
+            ...next[item.id],
+            endpoint: next[item.id].endpoint || item.endpoint || "",
+          };
         }
       }
       return next;
@@ -77,18 +114,20 @@ export default function RuntimesPage() {
   }, [user]);
 
   function draftFor(runtime: Runtime): Draft {
-    return drafts[runtime.id] ?? { endpoint: runtime.endpoint ?? "", api_key: "" };
+    return drafts[runtime.id] ?? emptyDraft(runtime);
   }
 
   function patchDraft(runtimeId: string, partial: Partial<Draft>) {
-    setDrafts((prev) => ({
-      ...prev,
-      [runtimeId]: {
-        endpoint: prev[runtimeId]?.endpoint ?? "",
-        api_key: prev[runtimeId]?.api_key ?? "",
-        ...partial,
-      },
-    }));
+    setDrafts((prev) => {
+      const base = prev[runtimeId] ?? emptyDraft(runtimes.find((item) => item.id === runtimeId));
+      return {
+        ...prev,
+        [runtimeId]: {
+          ...base,
+          ...partial,
+        },
+      };
+    });
   }
 
   async function saveRuntime(runtime: Runtime) {
@@ -154,17 +193,55 @@ export default function RuntimesPage() {
     }
   }
 
+  function parseWorkflowInputs(runtime: Runtime): Record<string, unknown> | null {
+    const draft = draftFor(runtime);
+    const raw = draft.inputs_json.trim() || "{}";
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        setError("工作流参数必须是 JSON 对象，例如 {\"query\":\"...\"}");
+        return null;
+      }
+      try {
+        localStorage.setItem(inputsStorageKey(runtime.id), JSON.stringify(parsed, null, 2));
+      } catch {
+        /* ignore */
+      }
+      return parsed as Record<string, unknown>;
+    } catch {
+      setError("工作流参数 JSON 无法解析，请检查逗号与引号");
+      return null;
+    }
+  }
+
   async function runExecute(runtime: Runtime) {
     setBusyId(runtime.id);
     try {
-      const result = await apiClient.post<ExecuteResult>(`/runtimes/${runtime.id}/execute`, {
-        input: {
-          query: "WorkOS 连接测试：请简单回复收到",
+      const draft = draftFor(runtime);
+      let payloadInput: Record<string, unknown>;
+
+      if (runtime.provider === "dify" || (!runtime.code.includes("mock") && runtime.endpoint)) {
+        const inputs = parseWorkflowInputs(runtime);
+        if (!inputs) {
+          setBusyId(null);
+          return;
+        }
+        payloadInput = {
+          inputs,
+          user: draft.user.trim() || user?.username || "allen",
+        };
+      } else {
+        payloadInput = {
+          query: "处理 ACME 500台 X100 询盘",
           task_input: { source: "runtimes-page", test: true },
-        },
+        };
+      }
+
+      const result = await apiClient.post<ExecuteResult>(`/runtimes/${runtime.id}/execute`, {
+        input: payloadInput,
         context: {
           agent_code: "sales-agent",
-          user_id: user?.username || user?.id || "allen",
+          user_id: draft.user.trim() || user?.username || user?.id || "allen",
         },
       });
       setExecuteById((prev) => ({ ...prev, [runtime.id]: result }));
@@ -205,10 +282,11 @@ export default function RuntimesPage() {
       <div>
         <h1 className="text-2xl font-semibold text-ink">运行时</h1>
         <p className="mt-1 text-sm text-muted">
-          配置 Endpoint / API Key 后，点「试跑工作流」会真实调用 Dify
+          Dify 试跑会把下方 JSON 作为官方 curl 的
+          <code className="mx-1">inputs</code>
+          传给
           <code className="mx-1">/v1/workflows/run</code>
-          。Docker 下 Dify 在宿主机时 Endpoint 用
-          <code className="mx-1">http://host.docker.internal</code>。
+          。变量名需与 Dify 工作流「开始」节点一致。
         </p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -219,6 +297,7 @@ export default function RuntimesPage() {
           const execute = executeById[runtime.id];
           const isMock = runtime.code === "mock-runtime";
           const editing = editingId === runtime.id;
+          const paramsOpen = paramsOpenId === runtime.id || runtime.provider === "dify";
           const draft = draftFor(runtime);
           const canExecute =
             isMock || (Boolean(runtime.endpoint) && runtime.status === "active");
@@ -253,6 +332,42 @@ export default function RuntimesPage() {
                   健康：{health.healthy ? "OK" : "不可用"}
                   {health.message ? ` — ${health.message}` : ""}
                 </p>
+              ) : null}
+
+              {!isMock && paramsOpen ? (
+                <div className="mt-3 space-y-2 border border-line bg-white p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-ink">工作流参数 inputs</span>
+                    <button
+                      type="button"
+                      className="text-xs text-muted underline"
+                      onClick={() =>
+                        patchDraft(runtime.id, { inputs_json: DEFAULT_WORKFLOW_INPUTS })
+                      }
+                    >
+                      恢复示例
+                    </button>
+                  </div>
+                  <textarea
+                    className="h-36 w-full border border-line bg-panel px-2 py-1.5 font-mono text-xs"
+                    value={draft.inputs_json}
+                    spellCheck={false}
+                    onChange={(event) =>
+                      patchDraft(runtime.id, { inputs_json: event.target.value })
+                    }
+                    placeholder='{"query":"..."}'
+                  />
+                  <label className="block text-xs">
+                    <span className="text-muted">user（Dify 终端用户标识）</span>
+                    <input
+                      className="mt-1 w-full border border-line bg-panel px-2 py-1.5 text-xs"
+                      value={draft.user}
+                      onChange={(event) =>
+                        patchDraft(runtime.id, { user: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
               ) : null}
 
               {execute ? (
@@ -346,6 +461,18 @@ export default function RuntimesPage() {
                     }}
                   >
                     {runtime.endpoint ? "编辑连接" : "配置接入"}
+                  </button>
+                ) : null}
+                {!isMock && runtime.provider !== "dify" ? (
+                  <button
+                    type="button"
+                    className="border border-line px-3 py-1.5 text-xs disabled:opacity-60"
+                    disabled={busyId === runtime.id}
+                    onClick={() =>
+                      setParamsOpenId((prev) => (prev === runtime.id ? null : runtime.id))
+                    }
+                  >
+                    {paramsOpenId === runtime.id ? "收起参数" : "填写参数"}
                   </button>
                 ) : null}
                 <button

@@ -62,21 +62,19 @@ class DifyRuntimeAdapter:
     def _build_inputs(
         self, input_data: dict[str, Any], context: dict[str, Any]
     ) -> dict[str, Any]:
+        # Explicit inputs win (Dify Workflow Start 节点变量)
         if isinstance(input_data.get("inputs"), dict):
-            inputs = dict(input_data["inputs"])
-        else:
-            inputs = {
-                key: value
-                for key, value in input_data.items()
-                if key not in {"inputs", "response_mode", "user"}
-            }
+            return dict(input_data["inputs"])
+
+        inputs: dict[str, Any] = {
+            key: value
+            for key, value in input_data.items()
+            if key not in {"inputs", "response_mode", "user", "task_input"}
+        }
         task_input = input_data.get("task_input")
         if isinstance(task_input, dict):
             for key, value in task_input.items():
                 inputs.setdefault(key, value)
-        # Dify workflow variable nodes often expect string/number values
-        if "query" in inputs and "query" not in (input_data.get("inputs") or {}):
-            pass
         if context.get("agent_code") and "agent_code" not in inputs:
             inputs.setdefault("agent_code", context["agent_code"])
         return inputs

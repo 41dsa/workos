@@ -100,3 +100,36 @@ async def test_dify_workflow_execute_payload() -> None:
     assert body["inputs"]["query"] == "处理 ACME 询盘"
     assert body["inputs"]["customer"] == "ACME"
     assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer app-test-key"
+
+
+@pytest.mark.asyncio
+async def test_dify_explicit_inputs_not_merged() -> None:
+    adapter = DifyRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="dify",
+        endpoint="http://localhost",
+        auth_config={"api_key": "app-test-key"},
+    )
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.content = b'{"data":{"status":"succeeded","outputs":{}}}'
+    mock_response.json.return_value = {"data": {"status": "succeeded", "outputs": {}}}
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.__aexit__.return_value = None
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("adapters.runtime.dify.httpx.AsyncClient", return_value=mock_client):
+        await adapter.execute(
+            config,
+            {
+                "inputs": {"ticket_id": "T-1", "priority": "high"},
+                "query": "should-not-appear",
+                "task_input": {"customer": "ignored"},
+            },
+            {"agent_code": "sales-agent", "user_id": "allen"},
+        )
+
+    body = mock_client.post.await_args.kwargs["json"]
+    assert body["inputs"] == {"ticket_id": "T-1", "priority": "high"}
