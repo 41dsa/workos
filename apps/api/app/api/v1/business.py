@@ -1,0 +1,105 @@
+from fastapi import APIRouter, Request
+
+from apps.api.app.api.v1.schemas.customer_service import TicketCreateRequest, TicketReplyRequest
+from apps.api.app.common.response import success_response
+from apps.api.app.deps.auth import CurrentUser, DbSession, IdentitySvc
+from services.customer_service.service import CustomerServiceService
+
+router = APIRouter(prefix="/business", tags=["business-customer-service"])
+
+
+@router.get("/customers/{customer_no}")
+def get_customer(
+    customer_no: str,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    service = CustomerServiceService(session)
+    data = service.get_customer(customer_no)
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/orders/{order_no}")
+def get_order(
+    order_no: str,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    service = CustomerServiceService(session)
+    data = service.get_order(order_no)
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/logistics/{tracking_no}")
+def get_logistics(
+    tracking_no: str,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    service = CustomerServiceService(session)
+    data = service.get_logistics(tracking_no)
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.post("/tickets")
+def create_ticket(
+    body: TicketCreateRequest,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "write")
+    service = CustomerServiceService(session)
+    data = service.create_ticket(
+        customer_no=body.customer_no,
+        subject=body.subject,
+        description=body.description,
+        order_no=body.order_no,
+        category=body.category,
+        initial_message=body.initial_message,
+    )
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.get("/tickets/{ticket_no}")
+def get_ticket(
+    ticket_no: str,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "read")
+    service = CustomerServiceService(session)
+    data = service.get_ticket(ticket_no)
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))
+
+
+@router.post("/tickets/{ticket_no}/reply")
+def reply_ticket(
+    ticket_no: str,
+    body: TicketReplyRequest,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "business_object", "write")
+    service = CustomerServiceService(session)
+    data = service.reply_ticket(
+        ticket_no,
+        content=body.content,
+        sender_type=body.sender_type,
+        sender_name=body.sender_name or current_user.username,
+    )
+    return success_response(data, request_id=getattr(request.state, "request_id", ""))

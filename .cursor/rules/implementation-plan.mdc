@@ -100,3 +100,10 @@ Status: Done
 
 - 补齐 ARCHITECTURE/API/DATABASE/AGENT/SECURITY/DEPLOYMENT；README 更新；Makefile；api-entrypoint 迁移+可选 seed；GitHub CI（unit + web build）；`scripts/smoke_demos.py`。
 - 验收：文档齐全；`pytest tests/unit` 通过；`make smoke` 可对运行中 API 验证三条 Demo。
+
+## Stage 14 — AI 客服投诉 Phase1（PG → Business API → Tool）
+
+Status: Done
+
+- 落地 customers/orders/logistics/tickets/ticket_messages（Alembic `20261031_0010`）；CustomerServiceService/Repository；`/api/v1/business/*`；Tools query_customer/order/logistics、create_ticket、reply_customer（Tool→Service→Repo→PG）；Seed CUS10001/SO20261030001/SF123456789。
+- 验收：Repository/Tool/API 测试 10 项通过；query_order / query_logistics 返回真实 PG 数据。不包含 Agent / Dify Workflow / Risk / Approval / 复杂前端。

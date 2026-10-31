@@ -1,5 +1,12 @@
 from infrastructure.db.models.approval import ApprovalModel
 from infrastructure.db.models.business import BusinessObjectModel, IntegrationModel
+from infrastructure.db.models.customer_service import (
+    CustomerModel,
+    LogisticsModel,
+    OrderModel,
+    TicketMessageModel,
+    TicketModel,
+)
 from infrastructure.db.models.agent import (
     AgentKnowledgeSpaceModel,
     AgentModel,
@@ -70,6 +77,11 @@ __all__ = [
     "ApprovalModel",
     "BusinessObjectModel",
     "IntegrationModel",
+    "CustomerModel",
+    "OrderModel",
+    "LogisticsModel",
+    "TicketModel",
+    "TicketMessageModel",
     "WorkflowModel",
     "WorkflowRunModel",
     "EnterpriseEventModel",
