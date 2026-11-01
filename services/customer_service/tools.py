@@ -82,7 +82,12 @@ def execute_customer_service_tool(
                 or ""
             ).strip()
             if not customer_no:
-                raise ValidationFailedError("customer_no 必填")
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供 customer_no，已跳过查询",
+                }
             data = service.get_customer(customer_no)
             return {"ok": True, "tool": tool_code, **data}
 
@@ -91,7 +96,12 @@ def execute_customer_service_tool(
                 payload.get("order_no") or payload.get("order_id") or payload.get("order") or ""
             ).strip()
             if not order_no:
-                raise ValidationFailedError("order_no 必填")
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供 order_no，已跳过查询",
+                }
             data = service.get_order(order_no)
             return {"ok": True, "tool": tool_code, **data}
 
@@ -103,13 +113,25 @@ def execute_customer_service_tool(
                 or ""
             ).strip()
             if not tracking_no:
-                raise ValidationFailedError("tracking_no 必填")
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供 tracking_no，已跳过查询",
+                }
             data = service.get_logistics(tracking_no)
             return {"ok": True, "tool": tool_code, **data}
 
         if tool_code == "create_ticket":
             customer_no = str(payload.get("customer_no") or payload.get("customer_id") or "").strip()
             subject = str(payload.get("subject") or payload.get("query") or "").strip()
+            if not customer_no:
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供 customer_no，已跳过建单",
+                }
             if not subject:
                 subject = "客户服务工单"
             description = payload.get("description") or payload.get("query")
@@ -130,6 +152,20 @@ def execute_customer_service_tool(
         if tool_code == "reply_customer":
             ticket_no = _find_ticket_no(payload, context)
             content = _find_reply_content(payload, context)
+            if not ticket_no:
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供 ticket_no，已跳过回复",
+                }
+            if not content:
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "tool": tool_code,
+                    "reason": "未提供回复内容，已跳过回复",
+                }
             data = service.reply_ticket(
                 ticket_no,
                 content=content,

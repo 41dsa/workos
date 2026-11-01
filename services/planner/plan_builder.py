@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -13,6 +14,62 @@ CS_DEFAULT_PIPELINE: list[tuple[str, str, str]] = [
     ("create_ticket", "创建客服工单", "R3"),
     ("reply_customer", "回复客户", "R4"),
 ]
+
+# Tool → required input hints. Missing hints → skip that tool (会话可不传参).
+CS_TOOL_REQUIRED_HINTS: dict[str, set[str]] = {
+    "query_customer": {"customer_no"},
+    "query_order": {"order_no"},
+    "query_logistics": {"tracking_no"},
+    "create_ticket": {"customer_no"},
+    "reply_customer": {"ticket_flow"},
+}
+
+
+def extract_cs_input_hints(input_data: dict[str, Any] | None) -> set[str]:
+    """Detect available CS identifiers from structured fields and free-text query."""
+    data = input_data or {}
+    hints: set[str] = set()
+    text = " ".join(
+        str(data.get(key) or "")
+        for key in ("query", "subject", "description", "text", "message", "title")
+    )
+
+    customer = str(
+        data.get("customer_no") or data.get("customer_id") or data.get("customer") or ""
+    ).strip()
+    if not customer:
+        match = re.search(r"CUS\d+", text, re.IGNORECASE)
+        if match:
+            customer = match.group(0)
+    if customer:
+        hints.add("customer_no")
+
+    order = str(data.get("order_no") or data.get("order_id") or data.get("order") or "").strip()
+    if not order:
+        match = re.search(r"SO\d+", text, re.IGNORECASE)
+        if match:
+            order = match.group(0)
+    if order:
+        hints.add("order_no")
+
+    tracking = str(
+        data.get("tracking_no") or data.get("tracking") or data.get("logistics_no") or ""
+    ).strip()
+    if not tracking:
+        match = re.search(r"SF\d+", text, re.IGNORECASE)
+        if match:
+            tracking = match.group(0)
+    if tracking:
+        hints.add("tracking_no")
+
+    if data.get("ticket_no") or data.get("ticket_id"):
+        hints.add("ticket_no")
+        hints.add("ticket_flow")
+    # create_ticket can open a reply flow when customer is known
+    if "customer_no" in hints:
+        hints.add("ticket_flow")
+
+    return hints
 
 
 def build_execution_plan(
@@ -40,6 +97,7 @@ def build_execution_plan(
             bound_tool_codes=bound if bound_tool_codes is not None else None,
             version_config=version_config,
             tool_risk_levels=tool_risk_levels,
+            input_data=input_data,
         )
     elif agent_code == "knowledge-agent":
         steps = _knowledge_steps()
@@ -66,22 +124,65 @@ def build_execution_plan(
     return ExecutionPlan(id=plan_id, task_id=task_id, steps=steps, status="draft")
 
 
+def _cs_tool_runnable(code: str, hints: set[str]) -> bool:
+    required = CS_TOOL_REQUIRED_HINTS.get(code)
+    if not required:
+        return True
+    return required.issubset(hints)
+
+
+def _cs_conversational_steps(*, enable_draft: bool) -> list[PlanStep]:
+    """No business identifiers → chat / intro without forcing Tool params."""
+    steps = [
+        PlanStep(id="step_1", title="理解用户请求", type="reasoning", risk_level="R0"),
+    ]
+    if enable_draft:
+        steps.append(
+            PlanStep(
+                id="step_2",
+                title="生成回复",
+                type="runtime_draft",
+                dependencies=["step_1"],
+                risk_level="R2",
+            )
+        )
+    else:
+        steps.append(
+            PlanStep(
+                id="step_2",
+                title="生成回复",
+                type="skill",
+                dependencies=["step_1"],
+                risk_level="R2",
+            )
+        )
+    return steps
+
+
 def build_customer_service_steps(
     *,
     bound_tool_codes: set[str] | None,
     version_config: dict[str, Any],
     tool_risk_levels: dict[str, str] | None = None,
+    input_data: dict[str, Any] | None = None,
 ) -> list[PlanStep]:
     """CS plan from version_config.plan_steps or bound tools (bindings drive execution)."""
     tool_risk_levels = tool_risk_levels or {}
+    hints = extract_cs_input_hints(input_data)
     explicit = version_config.get("plan_steps")
     if isinstance(explicit, list) and explicit:
-        return _steps_from_explicit(
+        steps = _steps_from_explicit(
             explicit,
             bound_tool_codes=bound_tool_codes if bound_tool_codes is not None else set(),
             tool_risk_levels=tool_risk_levels,
             version_config=version_config,
+            input_hints=hints,
         )
+        if not steps or all(step.type in {"reasoning"} for step in steps):
+            return _cs_conversational_steps(
+                enable_draft=bool(version_config.get("enable_runtime_draft", True))
+            )
+        return steps
 
     # None → default full catalog (unit tests). Empty set → honor unbound-all.
     if bound_tool_codes is None:
@@ -90,12 +191,27 @@ def build_customer_service_steps(
         effective_bound = bound_tool_codes
 
     enable_draft = bool(version_config.get("enable_runtime_draft", True))
+    # No customer/order/tracking → do not force Tool params; chat path.
+    if not hints.intersection({"customer_no", "order_no", "tracking_no"}):
+        if not effective_bound and bound_tool_codes is not None:
+            return [
+                PlanStep(
+                    id="step_1",
+                    title="未绑定任何 Tool，请在配置中勾选后保存发布",
+                    type="skill",
+                    risk_level="R0",
+                )
+            ]
+        return _cs_conversational_steps(enable_draft=enable_draft)
+
     steps: list[PlanStep] = []
     previous_id: str | None = None
     known_set = {code for code, _, _ in CS_DEFAULT_PIPELINE}
 
     def _append_tool(code: str, title: str, risk: str) -> None:
         nonlocal previous_id
+        if not _cs_tool_runnable(code, hints):
+            return
         step_id = f"step_{len(steps) + 1}"
         steps.append(
             PlanStep(
@@ -122,7 +238,8 @@ def build_customer_service_steps(
     for code in extras:
         _append_tool(code, code, tool_risk_levels.get(code) or "R2")
 
-    if enable_draft and effective_bound:
+    has_ticket_step = any(step.tool_code == "create_ticket" for step in steps)
+    if enable_draft and (steps or effective_bound):
         step_id = f"step_{len(steps) + 1}"
         steps.append(
             PlanStep(
@@ -135,18 +252,11 @@ def build_customer_service_steps(
         )
         previous_id = step_id
 
-    if "reply_customer" in effective_bound:
+    if "reply_customer" in effective_bound and has_ticket_step:
         _append_tool("reply_customer", "回复客户", "R4")
 
     if not steps:
-        steps = [
-            PlanStep(
-                id="step_1",
-                title="未绑定任何 Tool，请在配置中勾选后保存发布",
-                type="skill",
-                risk_level="R0",
-            )
-        ]
+        return _cs_conversational_steps(enable_draft=enable_draft)
     return steps
 
 
@@ -155,12 +265,21 @@ def preview_customer_service_plan(
     bound_tool_codes: list[str] | None,
     version_config: dict[str, Any] | None = None,
     tool_risk_levels: dict[str, str] | None = None,
+    input_data: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """UI helper: serialize CS steps without creating a task."""
     steps = build_customer_service_steps(
         bound_tool_codes=set(bound_tool_codes) if bound_tool_codes is not None else None,
         version_config=version_config or {},
         tool_risk_levels=tool_risk_levels,
+        # Preview bindings without requiring demo params → show full bound catalog.
+        input_data=input_data
+        if input_data is not None
+        else {
+            "customer_no": "CUS10001",
+            "order_no": "SO20261030001",
+            "tracking_no": "SF123456789",
+        },
     )
     return [
         {
@@ -203,11 +322,19 @@ def _steps_from_explicit(
     bound_tool_codes: set[str],
     tool_risk_levels: dict[str, str],
     version_config: dict[str, Any],
+    input_hints: set[str] | None = None,
 ) -> list[PlanStep]:
     steps: list[PlanStep] = []
     previous_id: str | None = None
     # Empty bound set means "do not filter" only when using explicit plan from UI that already chose tools
     filter_tools = bool(bound_tool_codes)
+    hints = (
+        input_hints
+        if input_hints is not None
+        else {"customer_no", "order_no", "tracking_no", "ticket_flow"}
+    )
+    included_ids: set[str] = set()
+    has_create_ticket = False
 
     for index, raw in enumerate(explicit):
         if not isinstance(raw, dict):
@@ -220,6 +347,10 @@ def _steps_from_explicit(
             tool_code = str(tool_code)
             if filter_tools and tool_code not in bound_tool_codes:
                 continue
+            if tool_code == "reply_customer" and not has_create_ticket and "ticket_no" not in hints:
+                continue
+            if not _cs_tool_runnable(tool_code, hints):
+                continue
         if step_type == "runtime_draft" and not bool(
             version_config.get("enable_runtime_draft", True)
         ):
@@ -229,7 +360,7 @@ def _steps_from_explicit(
         deps = raw.get("dependencies")
         if not isinstance(deps, list):
             deps = [previous_id] if previous_id else []
-        deps = [str(item) for item in deps if item]
+        deps = [str(item) for item in deps if item and str(item) in included_ids]
 
         title = str(raw.get("title") or tool_code or step_type)
         risk = str(
@@ -248,7 +379,10 @@ def _steps_from_explicit(
                 risk_level=risk,
             )
         )
+        included_ids.add(step_id)
         previous_id = step_id
+        if tool_code == "create_ticket":
+            has_create_ticket = True
 
     if not steps:
         return [

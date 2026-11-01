@@ -983,12 +983,23 @@ class TaskEngine:
                 (
                     value
                     for value in context.values()
-                    if isinstance(value, dict) and value.get("reply_content")
+                    if isinstance(value, dict)
+                    and (value.get("reply_content") or value.get("content") or value.get("answer"))
                 ),
                 {},
             )
             ticket_no = ticket_out.get("ticket_no") or (reply_out.get("ticket") or {}).get("ticket_no")
-            summary = f"客诉处理完成，已回复工单 {ticket_no or ''}".strip()
+            answer = str(
+                draft.get("reply_content")
+                or draft.get("content")
+                or draft.get("answer")
+                or draft.get("summary")
+                or ""
+            ).strip()
+            if ticket_no:
+                summary = f"客诉处理完成，已回复工单 {ticket_no}".strip()
+            else:
+                summary = answer or "已完成客服会话回复"
             return build_agent_run_result(
                 run_id=str(execution_id),
                 agent_id=str(agent.id) if agent else None,
@@ -996,13 +1007,15 @@ class TaskEngine:
                 status="COMPLETED",
                 summary=summary,
                 result={
-                    "answer": draft.get("reply_content") or summary,
+                    "answer": answer or summary,
                     "ticket_no": ticket_no,
                     "reply": reply_out,
                     "customer_no": ticket_out.get("customer_no"),
                     "order_no": ticket_out.get("order_no"),
                 },
-                actions=[{"type": "reply_customer", "ticket_no": ticket_no}],
+                actions=(
+                    [{"type": "reply_customer", "ticket_no": ticket_no}] if ticket_no else []
+                ),
                 need_human=False,
                 sources=[
                     {"title": "customers", "provider": "postgresql"},

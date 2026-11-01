@@ -51,7 +51,11 @@ def test_cs_agent_plan_ends_with_r4_reply() -> None:
     plan = build_execution_plan(
         task_id="task_cs",
         agent_code="customer-service-agent",
-        input_data={"customer_no": "CUS10001", "order_no": "SO20261030001"},
+        input_data={
+            "customer_no": "CUS10001",
+            "order_no": "SO20261030001",
+            "tracking_no": "SF123456789",
+        },
     )
     assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
         "query_customer",
@@ -69,12 +73,13 @@ def test_cs_agent_plan_follows_bound_tools() -> None:
     plan = build_execution_plan(
         task_id="task_cs_partial",
         agent_code="customer-service-agent",
-        input_data={},
-        bound_tool_codes=["query_customer", "reply_customer"],
+        input_data={"customer_no": "CUS10001"},
+        bound_tool_codes=["query_customer", "create_ticket", "reply_customer"],
         version_config={"enable_runtime_draft": True},
     )
     assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
         "query_customer",
+        "create_ticket",
         "reply_customer",
     ]
     assert any(step.type == "runtime_draft" for step in plan.steps)
@@ -84,12 +89,29 @@ def test_cs_agent_plan_can_disable_draft() -> None:
     plan = build_execution_plan(
         task_id="task_cs_nodraft",
         agent_code="customer-service-agent",
-        input_data={},
+        input_data={"order_no": "SO20261030001"},
         bound_tool_codes=["query_order"],
         version_config={"enable_runtime_draft": False},
     )
     assert [step.type for step in plan.steps] == ["tool"]
     assert plan.steps[0].tool_code == "query_order"
+
+
+def test_cs_agent_plan_without_params_is_conversational() -> None:
+    plan = build_execution_plan(
+        task_id="task_cs_chat",
+        agent_code="customer-service-agent",
+        input_data={"query": "你好，介绍下你自己"},
+        bound_tool_codes=[
+            "query_customer",
+            "query_order",
+            "create_ticket",
+            "reply_customer",
+        ],
+        version_config={"enable_runtime_draft": True},
+    )
+    assert [step.type for step in plan.steps] == ["reasoning", "runtime_draft"]
+    assert not any(step.type == "tool" for step in plan.steps)
 
 
 def test_research_agent_plan_uses_web_search() -> None:
