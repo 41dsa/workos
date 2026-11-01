@@ -109,6 +109,23 @@ export type KnowledgeSpace = {
   created_at?: string | null;
 };
 
+export type KnowledgeDocument = {
+  id: string;
+  knowledge_space_id: string;
+  name: string;
+  status: string;
+  source_type?: string | null;
+  source_uri?: string | null;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type KnowledgeSpaceDetail = KnowledgeSpace & {
+  documents?: KnowledgeDocument[];
+};
+
 export type SearchHit = {
   document_id: string;
   knowledge_space_id: string;
