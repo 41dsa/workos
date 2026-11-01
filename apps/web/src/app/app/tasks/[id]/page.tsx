@@ -116,9 +116,8 @@ export default function TaskDetailPage() {
   const waitingApproval = displayStatus === "WAITING_APPROVAL";
   const canPause =
     displayStatus === "RUNNING" || waitingApproval;
-  // 「继续」= resume：仅暂停可恢复；待审批必须走 Approval，不能 resume
+  // 「继续」= resume：仅暂停可恢复；待审批在上方审批区批准，不在此重复
   const canResume = displayStatus === "PAUSED";
-  const canApproveContinue = waitingApproval && Boolean(approval);
   const canCancel = !isTerminal && displayStatus !== "—";
   // 与后端一致：失败 / 取消 / 已完成 可重试（重新开跑）
   const canRetry =
@@ -232,16 +231,6 @@ export default function TaskDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {canApproveContinue ? (
-              <button
-                type="button"
-                disabled={busy}
-                className="bg-primary px-3 py-2 text-sm text-white disabled:opacity-60"
-                onClick={() => void approve()}
-              >
-                批准并继续执行
-              </button>
-            ) : null}
             {canPause ? (
               <button
                 type="button"
@@ -281,14 +270,6 @@ export default function TaskDetailPage() {
               >
                 取消
               </button>
-            ) : null}
-            {waitingApproval && approval ? (
-              <Link
-                href={`/app/approvals/${approval.id}`}
-                className="border border-line px-3 py-2 text-sm"
-              >
-                审批详情
-              </Link>
             ) : null}
             <Link href="/app/copilot" className="border border-line px-3 py-2 text-sm">
               人工接管 / Copilot
