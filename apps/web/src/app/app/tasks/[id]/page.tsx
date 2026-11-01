@@ -11,6 +11,10 @@ import { useAuthSession } from "@/hooks/use-auth-session";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, ObservabilityMetrics, Task, Trace } from "@/lib/api/types-domain";
+import {
+  formatApprovalActionTitle,
+  formatApprovalGateSummary,
+} from "@/lib/execution/approval-summary";
 
 type Approval = {
   id: string;
@@ -130,8 +134,13 @@ export default function TaskDetailPage() {
 
           {(task.status === "WAITING_APPROVAL" || displayStatus === "WAITING_APPROVAL") && approval ? (
             <div className="border border-line bg-panel p-4">
-              <div className="font-medium">待审批：{approval.action_type}</div>
-              <p className="mt-1 text-sm text-muted">{approval.reason}</p>
+              <div className="font-medium">
+                待审批：
+                {formatApprovalActionTitle(approval.action_type, approval.proposed_action)}
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                {formatApprovalGateSummary(approval.risk_level)}
+              </p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
