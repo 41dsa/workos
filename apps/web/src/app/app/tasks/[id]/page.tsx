@@ -271,9 +271,6 @@ export default function TaskDetailPage() {
                 取消
               </button>
             ) : null}
-            <Link href="/app/copilot" className="border border-line px-3 py-2 text-sm">
-              人工接管 / Copilot
-            </Link>
           </div>
         </>
       ) : null}

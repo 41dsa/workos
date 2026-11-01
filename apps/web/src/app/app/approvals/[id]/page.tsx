@@ -156,7 +156,7 @@ export default function ApprovalDetailPage() {
                 拒绝
               </button>
               <Link href={`/app/tasks/${item.task_id}`} className="border border-line px-4 py-2 text-sm">
-                人工接管
+                查看任务
               </Link>
             </div>
           ) : (
