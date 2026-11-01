@@ -47,7 +47,6 @@ export default function TasksPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">我的任务</h1>
-        <p className="mt-1 text-sm text-muted">已接入 Stage 4 Task Engine。</p>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="overflow-hidden border border-line bg-panel">
