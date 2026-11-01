@@ -109,6 +109,22 @@ export default function TaskDetailPage() {
   if (!task && !error) return <p className="text-sm text-muted">加载任务…</p>;
 
   const displayStatus = status || task?.status || "—";
+  const isTerminal =
+    displayStatus === "COMPLETED" ||
+    displayStatus === "FAILED" ||
+    displayStatus === "CANCELLED";
+  const waitingApproval = displayStatus === "WAITING_APPROVAL";
+  const canPause =
+    displayStatus === "RUNNING" || waitingApproval;
+  // 「继续」= resume：仅暂停可恢复；待审批必须走 Approval，不能 resume
+  const canResume = displayStatus === "PAUSED";
+  const canApproveContinue = waitingApproval && Boolean(approval);
+  const canCancel = !isTerminal && displayStatus !== "—";
+  // 与后端一致：失败 / 取消 / 已完成 可重试（重新开跑）
+  const canRetry =
+    displayStatus === "FAILED" ||
+    displayStatus === "CANCELLED" ||
+    displayStatus === "COMPLETED";
 
   return (
     <div className="space-y-6">
@@ -128,6 +144,13 @@ export default function TaskDetailPage() {
                 <span>创建人 {task.user_id?.slice(0, 8) || "—"}</span>
                 <span>SSE {connected ? "live" : "idle"}</span>
               </div>
+              {isTerminal ? (
+                <p className="mt-2 text-xs text-muted">
+                  任务已结束（{displayStatus === "COMPLETED" ? "已完成" : displayStatus === "FAILED" ? "失败" : "已取消"}
+                  ），不可暂停 / 继续 / 取消
+                  {canRetry ? "；如需再跑可使用重试" : ""}。
+                </p>
+              ) : null}
             </div>
             <StatusBadge status={displayStatus} />
           </div>
@@ -209,18 +232,64 @@ export default function TaskDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("pause")}>
-              暂停
-            </button>
-            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("resume")}>
-              继续
-            </button>
-            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("retry")}>
-              重试
-            </button>
-            <button type="button" disabled={busy} className="border border-line px-3 py-2 text-sm" onClick={() => void runAction("cancel")}>
-              取消
-            </button>
+            {canApproveContinue ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="bg-primary px-3 py-2 text-sm text-white disabled:opacity-60"
+                onClick={() => void approve()}
+              >
+                批准并继续执行
+              </button>
+            ) : null}
+            {canPause ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="border border-line px-3 py-2 text-sm disabled:opacity-60"
+                onClick={() => void runAction("pause")}
+              >
+                暂停
+              </button>
+            ) : null}
+            {canResume ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="border border-line px-3 py-2 text-sm disabled:opacity-60"
+                onClick={() => void runAction("resume")}
+              >
+                继续
+              </button>
+            ) : null}
+            {canRetry ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="border border-line px-3 py-2 text-sm disabled:opacity-60"
+                onClick={() => void runAction("retry")}
+              >
+                重试
+              </button>
+            ) : null}
+            {canCancel ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="border border-line px-3 py-2 text-sm disabled:opacity-60"
+                onClick={() => void runAction("cancel")}
+              >
+                取消
+              </button>
+            ) : null}
+            {waitingApproval && approval ? (
+              <Link
+                href={`/app/approvals/${approval.id}`}
+                className="border border-line px-3 py-2 text-sm"
+              >
+                审批详情
+              </Link>
+            ) : null}
             <Link href="/app/copilot" className="border border-line px-3 py-2 text-sm">
               人工接管 / Copilot
             </Link>
