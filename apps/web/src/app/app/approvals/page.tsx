@@ -14,6 +14,7 @@ import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
 type Approval = {
   id: string;
   task_id: string;
+  task_title?: string | null;
   action_type: string;
   risk_level: string;
   reason: string;
@@ -98,7 +99,7 @@ export default function ApprovalsPage() {
             <div className="mt-3 text-xs text-muted">
               任务：
               <Link href={`/app/tasks/${item.task_id}`} className="text-primary">
-                {item.task_id.slice(0, 8)}…
+                {item.task_title?.trim() || item.task_id.slice(0, 8) + "…"}
               </Link>
             </div>
             <div className="mt-3">

@@ -1,0 +1,14 @@
+---
+description: After any code change, always provide a ready-to-use git commit message
+alwaysApply: true
+---
+
+# Commit Message After Code Changes
+
+Whenever you finish making code changes in this repository (including frontend, backend, tests, configs, or `任务开发/` logs):
+
+1. Always end the turn with a **ready-to-paste git commit message** for the current uncommitted changes.
+2. Do this even if the user did not ask for a commit message.
+3. Do **not** create the git commit unless the user explicitly asks to commit.
+4. Follow the repo style: concise subject (often `feat` / `fix` / `refactor` + scope), optional 1-line body for why.
+5. If there are no file changes in the turn, omit the commit message.

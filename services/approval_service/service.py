@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError
 from domain.approval.entities import Approval
 from infrastructure.db.models.approval import ApprovalModel
+from infrastructure.db.models.task import TaskModel
 
 
-def _to_approval(model: ApprovalModel) -> Approval:
+def _to_approval(model: ApprovalModel, *, task_title: str | None = None) -> Approval:
     return Approval(
         id=model.id,
         task_id=model.task_id,
@@ -26,12 +27,25 @@ def _to_approval(model: ApprovalModel) -> Approval:
         comment=model.comment,
         created_at=model.created_at,
         decided_at=model.decided_at,
+        task_title=task_title,
     )
 
 
 class ApprovalService:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def _task_title_map(self, task_ids: list[UUID]) -> dict[UUID, str]:
+        if not task_ids:
+            return {}
+        rows = self._session.execute(
+            select(TaskModel.id, TaskModel.title).where(TaskModel.id.in_(task_ids))
+        ).all()
+        return {task_id: title for task_id, title in rows if title}
+
+    def _hydrate(self, model: ApprovalModel, titles: dict[UUID, str] | None = None) -> Approval:
+        title_map = titles if titles is not None else self._task_title_map([model.task_id])
+        return _to_approval(model, task_title=title_map.get(model.task_id))
 
     def create_approval(
         self,
@@ -52,7 +66,7 @@ class ApprovalService:
             )
         )
         if pending is not None:
-            return _to_approval(pending)
+            return self._hydrate(pending)
 
         model = ApprovalModel(
             id=uuid4(),
@@ -80,19 +94,21 @@ class ApprovalService:
                 "risk_level": risk_level,
             },
         )
-        return _to_approval(model)
+        return self._hydrate(model)
 
     def list_approvals(self, *, status: str | None = None) -> list[Approval]:
         statement = select(ApprovalModel).order_by(ApprovalModel.created_at.desc())
         if status:
             statement = statement.where(ApprovalModel.status == status)
-        return [_to_approval(model) for model in self._session.scalars(statement).all()]
+        models = list(self._session.scalars(statement).all())
+        titles = self._task_title_map([model.task_id for model in models])
+        return [self._hydrate(model, titles) for model in models]
 
     def get_approval(self, approval_id: UUID) -> Approval:
         model = self._session.get(ApprovalModel, approval_id)
         if model is None:
             raise NotFoundError("审批单不存在")
-        return _to_approval(model)
+        return self._hydrate(model)
 
     def approve(
         self,

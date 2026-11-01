@@ -18,6 +18,7 @@ class ApprovalOut(BaseModel):
     comment: str | None = None
     created_at: datetime | None = None
     decided_at: datetime | None = None
+    task_title: str | None = None
 
 
 class ApprovalDecisionRequest(BaseModel):
