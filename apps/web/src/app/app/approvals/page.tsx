@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApprovalActionSummary } from "@/components/approval/action-summary";
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
-import { RiskRulesPanel } from "@/components/policy/risk-rules-panel";
+import {
+  RiskRulesPanel,
+  type RiskLevelCode,
+} from "@/components/policy/risk-rules-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import {
@@ -30,7 +33,9 @@ export default function ApprovalsPage() {
   const { user, loading, refresh } = useAuthSession();
   const [items, setItems] = useState<Approval[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedRisk, setSelectedRisk] = useState<RiskLevelCode | null>("R4");
 
   const load = useCallback(async () => {
     const data = await apiClient.get<Approval[]>("/approvals?status=pending");
@@ -51,6 +56,20 @@ export default function ApprovalsPage() {
       cancelled = true;
     };
   }, [user, load]);
+
+  const visibleItems = useMemo(() => {
+    if (!selectedRisk) return items;
+    return items.filter((item) => item.risk_level === selectedRisk);
+  }, [items, selectedRisk]);
+
+  function handleRiskSelect(level: RiskLevelCode, reviewable: boolean) {
+    if (!reviewable) {
+      setHint(`${level} 为自动执行，不进入审批队列；请选择 R3–R5 查看待审任务。`);
+      return;
+    }
+    setHint(null);
+    setSelectedRisk((prev) => (prev === level ? null : level));
+  }
 
   async function decide(id: string, action: "approve" | "reject") {
     setBusyId(id);
@@ -82,10 +101,30 @@ export default function ApprovalsPage() {
         <h1 className="text-2xl font-semibold text-ink">审批中心</h1>
         <p className="mt-1 text-sm text-muted">展示动作、证据、影响与风险，支持批准 / 拒绝 / 接管。</p>
       </div>
-      <RiskRulesPanel compact highlight="R4" />
+      <RiskRulesPanel compact selected={selectedRisk} onSelect={handleRiskSelect} />
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {hint ? <p className="text-sm text-muted">{hint}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">
+          {selectedRisk
+            ? `当前筛选：${selectedRisk} 待审任务（${visibleItems.length}）`
+            : `全部待审任务（${visibleItems.length}）`}
+        </p>
+        {selectedRisk ? (
+          <button
+            type="button"
+            className="text-xs text-primary"
+            onClick={() => {
+              setSelectedRisk(null);
+              setHint(null);
+            }}
+          >
+            清除筛选
+          </button>
+        ) : null}
+      </div>
       <div className="space-y-4">
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <div key={item.id} className="border border-line bg-panel p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -139,7 +178,13 @@ export default function ApprovalsPage() {
             </div>
           </div>
         ))}
-        {!items.length ? <p className="text-sm text-muted">当前没有待审批事项</p> : null}
+        {!visibleItems.length ? (
+          <p className="text-sm text-muted">
+            {selectedRisk
+              ? `当前没有 ${selectedRisk} 待审批事项`
+              : "当前没有待审批事项"}
+          </p>
+        ) : null}
       </div>
     </div>
   );
