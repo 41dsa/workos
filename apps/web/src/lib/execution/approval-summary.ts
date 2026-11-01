@@ -63,12 +63,23 @@ export function formatProposedActionLines(proposed?: Dict | null): string[] {
   const tool = data.tool_code ? String(data.tool_code) : "";
   const type = data.type ? String(data.type) : "";
   if (title) lines.push(`动作：${title}`);
-  if (tool) lines.push(`工具：${toolDisplayTitle(tool)}（${tool}）`);
+  if (tool) lines.push(`工具：${toolDisplayTitle(tool)}`);
   if (type) {
     const typeLabel = type === "tool" ? "工具调用" : type === "skill" ? "技能" : type;
     lines.push(`类型：${typeLabel}`);
   }
-  if (data.risk_level) lines.push(`风险：${String(data.risk_level)}`);
+  if (data.risk_level) {
+    const risk = String(data.risk_level);
+    const riskLabel: Record<string, string> = {
+      R0: "R0 公开",
+      R1: "R1 内部查询",
+      R2: "R2 内容生成",
+      R3: "R3 业务修改",
+      R4: "R4 对外发送",
+      R5: "R5 高风险",
+    };
+    lines.push(`风险：${riskLabel[risk] || risk}`);
+  }
   if (!lines.length) lines.push("暂无拟议动作明细");
   return lines;
 }
