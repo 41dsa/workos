@@ -113,6 +113,42 @@ def test_update_agent_marks_draft_and_publish(
     client.post(f"/api/v1/agents/{agent['id']}/publish", headers=auth_headers)
 
 
+def test_create_http_tool_and_preview_cs_plan(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    suffix = os.urandom(3).hex()
+    created = client.post(
+        "/api/v1/tools",
+        headers=auth_headers,
+        json={
+            "name": f"Demo Lookup {suffix}",
+            "code": f"demo.lookup_{suffix}",
+            "type": "api",
+            "endpoint": "http://127.0.0.1:9/never",
+            "risk_level": "R1",
+        },
+    )
+    assert created.status_code == 200
+    tool = created.json()["data"]
+    assert tool["code"].startswith("demo.lookup_")
+
+    agents = client.get("/api/v1/agents", headers=auth_headers).json()["data"]
+    cs = next(agent for agent in agents if agent["code"] == "customer-service-agent")
+    preview = client.post(
+        f"/api/v1/agents/{cs['id']}/preview-plan",
+        headers=auth_headers,
+        json={
+            "tool_ids": [tool["id"]],
+            "version_config": {"enable_runtime_draft": False},
+        },
+    )
+    assert preview.status_code == 200
+    steps = preview.json()["data"]["steps"]
+    assert [item.get("toolCode") or item.get("tool_code") for item in steps] == [
+        tool["code"]
+    ]
+
+
 def test_update_agent_bindings_and_version_config(
     client: TestClient, auth_headers: dict[str, str]
 ) -> None:

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
+import { Toast, type ToastState } from "@/components/common/toast";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type {
@@ -11,6 +12,8 @@ import type {
   RuntimeExecution,
   RuntimeResource,
 } from "@/lib/api/types-domain";
+
+const API_KEY_MASK = "••••••••••••••••";
 
 type HealthResult = {
   healthy: boolean;
@@ -46,8 +49,11 @@ type ExecutionsPayload = {
 type ConnectionDraft = {
   endpoint: string;
   api_key: string;
+  model: string;
   config_json: string;
 };
+
+const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
 
 const SECTION_TABS = [
   "连接",
@@ -71,6 +77,7 @@ const DEFAULT_TEST_INPUTS = `{
 
 const PROVIDER_HINT: Record<string, string> = {
   dify: "例如 http://你的主机/v1/workflows/run",
+  deepseek: "https://api.deepseek.com（密钥可写 .env 的 DEEPSEEK_API_KEY）",
   coze: "填写你的 Coze API 地址",
   n8n: "填写你的 n8n 地址",
   langgraph: "填写你的 LangGraph 地址",
@@ -136,6 +143,7 @@ export default function RuntimesPage() {
   const [draft, setDraft] = useState<ConnectionDraft>({
     endpoint: "",
     api_key: "",
+    model: DEEPSEEK_DEFAULT_MODEL,
     config_json: "{}",
   });
   const [newResource, setNewResource] = useState({
@@ -146,6 +154,8 @@ export default function RuntimesPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState>(null);
+  const [apiKeyEdited, setApiKeyEdited] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const selected = runtimes.find((item) => item.id === selectedId) ?? null;
@@ -191,8 +201,15 @@ export default function RuntimesPage() {
     setDraft({
       endpoint: selected.endpoint ?? "",
       api_key: "",
+      model:
+        typeof selected.config?.model === "string" && selected.config.model.trim()
+          ? selected.config.model.trim()
+          : selected.provider === "deepseek"
+            ? DEEPSEEK_DEFAULT_MODEL
+            : "",
       config_json: JSON.stringify(selected.config ?? {}, null, 2),
     });
+    setApiKeyEdited(false);
     setNewResource({
       name: "",
       resource_type: defaultResourceType(selected.provider),
@@ -217,19 +234,61 @@ export default function RuntimesPage() {
         setBusy(false);
         return;
       }
+      if (selected.provider === "deepseek") {
+        const modelName = draft.model.trim() || DEEPSEEK_DEFAULT_MODEL;
+        config = { ...config, model: modelName };
+      }
       const body: Record<string, unknown> = {
         endpoint: draft.endpoint.trim() || null,
         config,
       };
-      if (draft.api_key.trim()) body.api_key = draft.api_key.trim();
+      const nextKey = draft.api_key.trim();
+      if (nextKey && nextKey !== API_KEY_MASK) body.api_key = nextKey;
       await apiClient.put<Runtime>(`/runtimes/${selected.id}`, body);
       setMessage("连接与配置已保存");
       setError(null);
+      setApiKeyEdited(false);
+      setDraft((prev) => ({ ...prev, api_key: "" }));
       await loadRuntimes();
       const healthResult = await apiClient.post<HealthResult>(`/runtimes/${selected.id}/health`);
       setHealth(healthResult);
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCredentials() {
+    if (!selected) return;
+    setBusy(true);
+    const nextKey = draft.api_key.trim();
+    const isMaskedPlaceholder =
+      !apiKeyEdited || !nextKey || nextKey === API_KEY_MASK;
+    if (isMaskedPlaceholder && !selected.has_api_key) {
+      setBusy(false);
+      setToast({ tone: "error", message: "请先填写 API Key" });
+      return;
+    }
+    if (isMaskedPlaceholder && selected.has_api_key) {
+      setBusy(false);
+      setToast({ tone: "info", message: "凭证未变更，已保留原有 API Key" });
+      return;
+    }
+    try {
+      await apiClient.put<Runtime>(`/runtimes/${selected.id}`, {
+        api_key: nextKey,
+      });
+      setError(null);
+      setMessage(null);
+      setApiKeyEdited(false);
+      setDraft((prev) => ({ ...prev, api_key: "" }));
+      await loadRuntimes();
+      setToast({ tone: "success", message: "凭证保存成功" });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "凭证保存失败";
+      setError(detail);
+      setToast({ tone: "error", message: detail });
     } finally {
       setBusy(false);
     }
@@ -272,6 +331,7 @@ export default function RuntimesPage() {
 
   function defaultResourceType(provider: string): string {
     if (provider === "dify" || provider === "n8n") return "workflow";
+    if (provider === "deepseek") return "chat";
     if (provider === "coze") return "bot";
     if (provider === "langgraph") return "graph";
     return "custom";
@@ -390,8 +450,12 @@ export default function RuntimesPage() {
     );
   }
 
+  const credentialInputValue =
+    selected?.has_api_key && !apiKeyEdited ? API_KEY_MASK : draft.api_key;
+
   return (
     <div className="space-y-6">
+      <Toast toast={toast} onClose={() => setToast(null)} />
       <div>
         <h1 className="text-2xl font-semibold text-ink">运行时</h1>
       </div>
@@ -467,6 +531,36 @@ export default function RuntimesPage() {
                       }
                     />
                   </label>
+                  {selected.provider === "deepseek" ? (
+                    <label className="block">
+                      <span className="text-xs text-muted">Model</span>
+                      <input
+                        className="mt-1 w-full border border-line bg-white px-3 py-2"
+                        placeholder={DEEPSEEK_DEFAULT_MODEL}
+                        value={draft.model}
+                        onChange={(event) => {
+                          const modelName = event.target.value;
+                          setDraft((prev) => {
+                            let nextConfig = prev.config_json;
+                            try {
+                              const parsed = JSON.parse(prev.config_json || "{}") as Record<
+                                string,
+                                unknown
+                              >;
+                              parsed.model = modelName.trim() || DEEPSEEK_DEFAULT_MODEL;
+                              nextConfig = JSON.stringify(parsed, null, 2);
+                            } catch {
+                              /* keep raw JSON if invalid; save will surface error */
+                            }
+                            return { ...prev, model: modelName, config_json: nextConfig };
+                          });
+                        }}
+                      />
+                      <span className="mt-1 block text-xs text-muted">
+                        默认 {DEEPSEEK_DEFAULT_MODEL}；也可在「配置」JSON 的 model 字段修改
+                      </span>
+                    </label>
+                  ) : null}
                   <p className="text-xs text-muted">
                     {selected.provider === "dify"
                       ? "填写完整工作流 API 地址（路径不改写）。若 API 跑在 Docker 内且地址为 localhost，出站时会映射到宿主机网关。"
@@ -670,13 +764,52 @@ export default function RuntimesPage() {
 
               {tab === "配置" ? (
                 <div className="space-y-3 text-sm">
+                  {selected.provider === "deepseek" ? (
+                    <label className="block">
+                      <span className="text-xs text-muted">Model</span>
+                      <input
+                        className="mt-1 w-full border border-line bg-white px-3 py-2"
+                        placeholder={DEEPSEEK_DEFAULT_MODEL}
+                        value={draft.model}
+                        onChange={(event) => {
+                          const modelName = event.target.value;
+                          setDraft((prev) => {
+                            let nextConfig = prev.config_json;
+                            try {
+                              const parsed = JSON.parse(prev.config_json || "{}") as Record<
+                                string,
+                                unknown
+                              >;
+                              parsed.model = modelName.trim() || DEEPSEEK_DEFAULT_MODEL;
+                              nextConfig = JSON.stringify(parsed, null, 2);
+                            } catch {
+                              /* keep raw JSON if invalid */
+                            }
+                            return { ...prev, model: modelName, config_json: nextConfig };
+                          });
+                        }}
+                      />
+                    </label>
+                  ) : null}
                   <textarea
                     className="h-48 w-full border border-line bg-white px-3 py-2 font-mono text-xs"
                     value={draft.config_json}
                     spellCheck={false}
-                    onChange={(event) =>
-                      setDraft((prev) => ({ ...prev, config_json: event.target.value }))
-                    }
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      setDraft((prev) => {
+                        let modelName = prev.model;
+                        try {
+                          const parsed = JSON.parse(raw || "{}") as Record<string, unknown>;
+                          if (typeof parsed.model === "string") {
+                            modelName = parsed.model;
+                          }
+                        } catch {
+                          /* ignore while typing invalid JSON */
+                        }
+                        return { ...prev, config_json: raw, model: modelName };
+                      });
+                    }}
                   />
                   <button
                     type="button"
@@ -696,23 +829,33 @@ export default function RuntimesPage() {
                   </p>
                   <label className="block">
                     <span className="text-xs text-muted">
-                      {selected.has_api_key ? "轮换 API Key（留空保留）" : "API Key"}
+                      {selected.has_api_key
+                        ? "已保存凭证（密文显示；聚焦后可轮换）"
+                        : "API Key"}
                     </span>
                     <input
                       type="password"
-                      className="mt-1 w-full border border-line bg-white px-3 py-2"
-                      value={draft.api_key}
+                      className="mt-1 w-full border border-line bg-white px-3 py-2 tracking-widest"
+                      value={credentialInputValue}
                       autoComplete="off"
-                      onChange={(event) =>
-                        setDraft((prev) => ({ ...prev, api_key: event.target.value }))
-                      }
+                      placeholder={selected.has_api_key ? undefined : "粘贴 API Key"}
+                      onFocus={() => {
+                        if (selected.has_api_key && !apiKeyEdited) {
+                          setApiKeyEdited(true);
+                          setDraft((prev) => ({ ...prev, api_key: "" }));
+                        }
+                      }}
+                      onChange={(event) => {
+                        setApiKeyEdited(true);
+                        setDraft((prev) => ({ ...prev, api_key: event.target.value }));
+                      }}
                     />
                   </label>
                   <button
                     type="button"
                     className="border border-ink bg-ink px-3 py-1.5 text-xs text-white disabled:opacity-60"
                     disabled={busy}
-                    onClick={() => void saveConnection()}
+                    onClick={() => void saveCredentials()}
                   >
                     保存凭证
                   </button>

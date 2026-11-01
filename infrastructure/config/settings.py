@@ -41,6 +41,11 @@ class Settings(BaseSettings):
 
     llm_api_key: str = ""
 
+    # DeepSeek OpenAI-compatible Chat Completions（客服起草等真实 LLM）
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-flash"
+
     dify_base_url: str = ""
     dify_api_key: str = ""
     coze_base_url: str = ""

@@ -35,11 +35,13 @@ RUNTIME_DIFY_ID = uuid.UUID("55555555-5555-5555-5555-555555555511")
 RUNTIME_COZE_ID = uuid.UUID("55555555-5555-5555-5555-555555555512")
 RUNTIME_N8N_ID = uuid.UUID("55555555-5555-5555-5555-555555555513")
 RUNTIME_LANGGRAPH_ID = uuid.UUID("55555555-5555-5555-5555-555555555514")
+RUNTIME_DEEPSEEK_ID = uuid.UUID("55555555-5555-5555-5555-555555555515")
 RUNTIME_DIFY_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555521")
 RUNTIME_COZE_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555522")
 RUNTIME_LANGGRAPH_DEFAULT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555524")
-# CS Agent 起草回复绑定的 Dify Workflow Resource（外部 resource_id 可在运行时页改成真实 workflow id）
+# CS Agent 起草回复：优先 DeepSeek 真实 LLM；Dify Resource 仍保留可选
 RUNTIME_DIFY_CS_DRAFT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555523")
+RUNTIME_DEEPSEEK_CS_DRAFT_RESOURCE_ID = uuid.UUID("55555555-5555-5555-5555-555555555525")
 
 TOOL_IDS = {
     "CRM.getCustomer": uuid.UUID("66666666-6666-6666-6666-666666666601"),
@@ -94,11 +96,12 @@ AGENT_DEFS = [
         "role": "客服数字员工",
         "department_id": DEPT_OPS_ID,
         "risk_level": "R4",
-        # 查单/建单走 WorkOS Tools；起草走 Dify Runtime Resource（未接通时回退本地模板）
-        "runtime_id": RUNTIME_DIFY_ID,
+        # 查单/建单走 WorkOS Tools；起草走 DeepSeek 真实 LLM（无 Key 时回退本地模板）
+        "runtime_id": RUNTIME_DEEPSEEK_ID,
         "version_config": {
-            "draft_resource_id": str(RUNTIME_DIFY_CS_DRAFT_RESOURCE_ID),
+            "draft_resource_id": str(RUNTIME_DEEPSEEK_CS_DRAFT_RESOURCE_ID),
             "draft_resource_external_id": "cs-reply-draft",
+            "enable_runtime_draft": True,
         },
         "skill_ids": [SKILL_CS_COMPLAINT_ID],
         "tool_codes": [],
@@ -348,8 +351,25 @@ def seed() -> None:
                 ["agent", "stateful", "hitl"],
                 {"graph_id": None, "assistant_id": None},
             ),
+            (
+                RUNTIME_DEEPSEEK_ID,
+                "DeepSeek Runtime",
+                "deepseek-runtime",
+                "deepseek",
+                "https://api.deepseek.com",
+                ["chat", "draft", "llm"],
+                {"model": "deepseek-flash", "temperature": 0.3},
+            ),
         ]:
-            if session.get(RuntimeModel, runtime_id) is None:
+            existing_runtime = session.get(RuntimeModel, runtime_id)
+            if existing_runtime is None:
+                # DeepSeek：有 DEEPSEEK_API_KEY 则直接 active，否则 disconnected（填 .env 后即可用）
+                initial_status = "disconnected"
+                if provider == "deepseek":
+                    from infrastructure.config.settings import get_settings
+
+                    if get_settings().deepseek_api_key.strip():
+                        initial_status = "active"
                 session.add(
                     RuntimeModel(
                         id=runtime_id,
@@ -360,9 +380,20 @@ def seed() -> None:
                         auth_config={},
                         config=config,
                         capabilities=capabilities,
-                        status="disconnected",
+                        status=initial_status,
                     )
                 )
+            elif provider == "deepseek":
+                # 保持可配置的 model；缺省或旧默认 deepseek-chat → deepseek-flash
+                merged_config = dict(existing_runtime.config or {})
+                current_model = str(merged_config.get("model") or "").strip()
+                if not current_model or current_model == "deepseek-chat":
+                    merged_config["model"] = "deepseek-flash"
+                if "temperature" not in merged_config:
+                    merged_config["temperature"] = 0.3
+                existing_runtime.config = merged_config
+                if not (existing_runtime.endpoint or "").strip() and endpoint:
+                    existing_runtime.endpoint = endpoint
 
         # Default RuntimeResources (Workflow / Bot / Graph) — not a workflow editor
         default_resources = [
@@ -388,7 +419,27 @@ def seed() -> None:
                 RUNTIME_DIFY_ID,
                 "workflow",
                 "cs-reply-draft",
-                "客服回复起草",
+                "客服回复起草（Dify）",
+                {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "draft_prompt": {"type": "string"},
+                        "customer_no": {"type": "string"},
+                        "order_no": {"type": "string"},
+                        "tracking_no": {"type": "string"},
+                        "ticket_no": {"type": "string"},
+                        "local_draft": {"type": "string"},
+                    },
+                },
+                {"reply": {"type": "string"}},
+            ),
+            (
+                RUNTIME_DEEPSEEK_CS_DRAFT_RESOURCE_ID,
+                RUNTIME_DEEPSEEK_ID,
+                "chat",
+                "cs-reply-draft",
+                "客服回复起草（DeepSeek）",
                 {
                     "type": "object",
                     "properties": {

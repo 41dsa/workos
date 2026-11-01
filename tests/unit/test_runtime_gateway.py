@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from adapters.runtime.deepseek import DeepSeekRuntimeAdapter
 from adapters.runtime.dify import (
     DifyRuntimeAdapter,
     extract_reply_from_outputs,
@@ -51,6 +52,7 @@ def test_gateway_adapter_registry_keys() -> None:
         "mock",
         "custom",
         "dify",
+        "deepseek",
         "coze",
         "n8n",
         "langgraph",
@@ -136,6 +138,101 @@ async def test_dify_workflow_execute_payload() -> None:
     assert body["inputs"]["query"] == "处理 ACME 询盘"
     assert body["inputs"]["customer"] == "ACME"
     assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer app-test-key"
+
+
+@pytest.mark.asyncio
+async def test_deepseek_execute_chat_completions() -> None:
+    adapter = DeepSeekRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="deepseek",
+        endpoint="https://api.deepseek.com",
+        auth_config={"api_key": "sk-test-deepseek"},
+        extra={"model": "deepseek-flash", "temperature": 0.2},
+    )
+    reply_text = "您好，订单已发出。"
+    payload = {
+        "id": "chatcmpl_1",
+        "choices": [{"message": {"content": reply_text}}],
+        "usage": {"total_tokens": 42},
+    }
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.content = b'{"id":"chatcmpl_1"}'
+    mock_response.json.return_value = payload
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.__aexit__.return_value = None
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("adapters.runtime.deepseek.httpx.AsyncClient", return_value=mock_client):
+        result = await adapter.execute(
+            config,
+            {
+                "inputs": {"draft_prompt": "根据物流状态起草回复"},
+                "query": "物流延误投诉",
+            },
+            {"agent_code": "customer-service-agent"},
+        )
+
+    assert result.status == "success"
+    assert result.provider == "deepseek"
+    assert result.output["reply"] == reply_text
+    assert result.output["model"] == "deepseek-flash"
+    assert result.provider_ref["id"] == "chatcmpl_1"
+    call_kwargs = mock_client.post.await_args
+    assert call_kwargs.args[0] == "https://api.deepseek.com/chat/completions"
+    body = call_kwargs.kwargs["json"]
+    assert body["model"] == "deepseek-flash"
+    assert body["stream"] is False
+    assert body["messages"][0]["role"] == "system"
+    assert body["messages"][1]["content"] == "根据物流状态起草回复"
+    assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer sk-test-deepseek"
+
+
+@pytest.mark.asyncio
+async def test_deepseek_default_model_is_flash() -> None:
+    adapter = DeepSeekRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="deepseek",
+        endpoint="https://api.deepseek.com",
+        auth_config={"api_key": "sk-test"},
+        extra={},
+    )
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.content = b'{"id":"x"}'
+    mock_response.json.return_value = {
+        "id": "x",
+        "choices": [{"message": {"content": "ok"}}],
+        "usage": {},
+    }
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.__aexit__.return_value = None
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("adapters.runtime.deepseek.httpx.AsyncClient", return_value=mock_client):
+        result = await adapter.execute(config, {"query": "hi"}, {})
+
+    assert result.status == "success"
+    assert mock_client.post.await_args.kwargs["json"]["model"] == "deepseek-flash"
+    assert result.output["model"] == "deepseek-flash"
+
+
+@pytest.mark.asyncio
+async def test_deepseek_missing_api_key() -> None:
+    adapter = DeepSeekRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="deepseek",
+        endpoint="https://api.deepseek.com",
+        auth_config={},
+    )
+    result = await adapter.execute(config, {"query": "hi"}, {})
+    assert result.status == "error"
+    assert result.error["code"] == "RUNTIME_NOT_CONFIGURED"
 
 
 @pytest.mark.asyncio

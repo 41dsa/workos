@@ -54,6 +54,23 @@ type EditorState = {
   tool_ids: string[];
   knowledge_space_ids: string[];
   draft_resource_id: string;
+  enable_runtime_draft: boolean;
+};
+
+type PlanPreviewStep = {
+  id: string;
+  title: string;
+  type: string;
+  tool_code?: string | null;
+  risk_level?: string | null;
+};
+
+type NewToolForm = {
+  name: string;
+  code: string;
+  endpoint: string;
+  risk_level: string;
+  description: string;
 };
 
 function editorFromAgent(agent: Agent): EditorState {
@@ -74,6 +91,7 @@ function editorFromAgent(agent: Agent): EditorState {
     knowledge_space_ids: [...(agent.knowledge_space_ids || [])],
     draft_resource_id:
       typeof config.draft_resource_id === "string" ? config.draft_resource_id : "",
+    enable_runtime_draft: config.enable_runtime_draft !== false,
   };
 }
 
@@ -97,6 +115,15 @@ export default function AgentDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [planPreview, setPlanPreview] = useState<PlanPreviewStep[]>([]);
+  const [newTool, setNewTool] = useState<NewToolForm>({
+    name: "",
+    code: "",
+    endpoint: "",
+    risk_level: "R1",
+    description: "",
+  });
+  const [creatingTool, setCreatingTool] = useState(false);
 
   async function loadAll() {
     const [agentData, taskData, traceData, toolData, skillData, spaceData, runtimeData] =
@@ -165,6 +192,39 @@ export default function AgentDetailPage() {
       cancelled = true;
     };
   }, [editor?.runtime_id]);
+
+  useEffect(() => {
+    if (!agent || !editor || agent.code !== "customer-service-agent") {
+      setPlanPreview([]);
+      return;
+    }
+    let cancelled = false;
+    const selectedResource = resources.find((item) => item.id === editor.draft_resource_id);
+    apiClient
+      .post<{ steps: PlanPreviewStep[] }>(`/agents/${agent.id}/preview-plan`, {
+        tool_ids: editor.tool_ids,
+        version_config: {
+          enable_runtime_draft: editor.enable_runtime_draft,
+          draft_resource_id: editor.draft_resource_id || null,
+          draft_resource_external_id: selectedResource?.resource_id || null,
+        },
+      })
+      .then((data) => {
+        if (!cancelled) setPlanPreview(data.steps || []);
+      })
+      .catch(() => {
+        if (!cancelled) setPlanPreview([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    agent,
+    editor?.tool_ids,
+    editor?.enable_runtime_draft,
+    editor?.draft_resource_id,
+    resources,
+  ]);
 
   const currentVersion = useMemo(() => {
     if (!agent) return null;
@@ -252,6 +312,7 @@ export default function AgentDetailPage() {
         version_config: {
           draft_resource_id: editor.draft_resource_id || null,
           draft_resource_external_id: selectedResource?.resource_id || null,
+          enable_runtime_draft: editor.enable_runtime_draft,
         },
       });
       let next = updated;
@@ -457,7 +518,7 @@ export default function AgentDetailPage() {
                 </section>
 
                 <section>
-                  <div className="mb-2 font-medium">工具 Tools</div>
+                  <div className="mb-2 font-medium">工具 Tools（勾选后会进入执行计划）</div>
                   <div className="grid max-h-72 gap-2 overflow-y-auto md:grid-cols-2">
                     {tools.map((tool) => (
                       <label
@@ -479,11 +540,145 @@ export default function AgentDetailPage() {
                           <span className="font-medium">{tool.name}</span>
                           <span className="mt-0.5 block text-xs text-muted">
                             {tool.code} · {tool.risk_level}
+                            {tool.endpoint ? ` · ${tool.endpoint}` : ""}
                           </span>
                         </span>
                       </label>
                     ))}
                   </div>
+                </section>
+
+                {isCs ? (
+                  <section className="space-y-3 border border-line p-3">
+                    <div className="font-medium">客服执行计划（由绑定实时生成）</div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={editor.enable_runtime_draft}
+                        onChange={(event) =>
+                          setEditor({
+                            ...editor,
+                            enable_runtime_draft: event.target.checked,
+                          })
+                        }
+                      />
+                      启用起草步骤（Dify Runtime / 本地模板回退）
+                    </label>
+                    <ol className="space-y-1 text-sm">
+                      {planPreview.map((step, index) => (
+                        <li key={step.id} className="border border-line px-3 py-2">
+                          <span className="text-muted">{index + 1}. </span>
+                          {step.title}
+                          <span className="ml-2 text-xs text-muted">
+                            {step.type}
+                            {step.tool_code ? ` · ${step.tool_code}` : ""}
+                            {step.risk_level ? ` · ${step.risk_level}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                      {!planPreview.length ? (
+                        <li className="text-muted">勾选 Tool 后显示步骤预览</li>
+                      ) : null}
+                    </ol>
+                  </section>
+                ) : null}
+
+                <section className="space-y-3 border border-dashed border-line p-3">
+                  <div className="font-medium">登记新 Tool（HTTP）</div>
+                  <p className="text-xs text-muted">
+                    写入 tools 目录后可勾选绑定。类型 api：执行时 POST 到 endpoint，body 含
+                    input/context。内置 PG 工具仍走代码路由。
+                  </p>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    <input
+                      className="border border-line px-3 py-2"
+                      placeholder="名称"
+                      value={newTool.name}
+                      onChange={(event) =>
+                        setNewTool({ ...newTool, name: event.target.value })
+                      }
+                    />
+                    <input
+                      className="border border-line px-3 py-2 font-mono text-xs"
+                      placeholder="code，如 my.lookup"
+                      value={newTool.code}
+                      onChange={(event) =>
+                        setNewTool({ ...newTool, code: event.target.value })
+                      }
+                    />
+                    <input
+                      className="border border-line px-3 py-2 md:col-span-2"
+                      placeholder="HTTP endpoint（可选）"
+                      value={newTool.endpoint}
+                      onChange={(event) =>
+                        setNewTool({ ...newTool, endpoint: event.target.value })
+                      }
+                    />
+                    <select
+                      className="border border-line px-3 py-2"
+                      value={newTool.risk_level}
+                      onChange={(event) =>
+                        setNewTool({ ...newTool, risk_level: event.target.value })
+                      }
+                    >
+                      {RISK_OPTIONS.map((level) => (
+                        <option key={level} value={level}>
+                          {level}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="border border-line px-3 py-2"
+                      placeholder="描述"
+                      value={newTool.description}
+                      onChange={(event) =>
+                        setNewTool({ ...newTool, description: event.target.value })
+                      }
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingTool || !newTool.name.trim() || !newTool.code.trim()}
+                    className="border border-line px-3 py-2 text-sm disabled:opacity-60"
+                    onClick={() => {
+                      void (async () => {
+                        setCreatingTool(true);
+                        setError(null);
+                        try {
+                          const created = await apiClient.post<Tool>("/tools", {
+                            name: newTool.name.trim(),
+                            code: newTool.code.trim(),
+                            type: "api",
+                            endpoint: newTool.endpoint.trim() || null,
+                            risk_level: newTool.risk_level,
+                            description: newTool.description.trim() || null,
+                          });
+                          setTools((prev) =>
+                            [...prev, created].sort((a, b) => a.code.localeCompare(b.code)),
+                          );
+                          setEditor((prev) =>
+                            prev
+                              ? { ...prev, tool_ids: [...prev.tool_ids, created.id] }
+                              : prev,
+                          );
+                          setNewTool({
+                            name: "",
+                            code: "",
+                            endpoint: "",
+                            risk_level: "R1",
+                            description: "",
+                          });
+                          setMessage(`已登记 Tool ${created.code}，并勾选到当前员工`);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : "创建 Tool 失败");
+                        } finally {
+                          setCreatingTool(false);
+                        }
+                      })();
+                    }}
+                  >
+                    {creatingTool ? "创建中…" : "创建并勾选"}
+                  </button>
                 </section>
 
                 <section>

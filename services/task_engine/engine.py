@@ -72,14 +72,22 @@ class TaskEngine:
             raise ValidationFailedError(f"任务状态 {model.status} 不可启动")
 
         agent_code = None
+        bound_tool_codes: list[str] = []
+        tool_risk_levels: dict[str, str] = {}
+        version_config: dict = {}
         if model.agent_id is not None:
             agent = self._session.get(AgentModel, model.agent_id)
             agent_code = agent.code if agent else None
+            version_config = self._agent_version_config(agent)
+            bound_tool_codes, tool_risk_levels = self._agent_tool_bindings(agent)
 
         plan = build_execution_plan(
             task_id=str(model.id),
             agent_code=agent_code,
             input_data=model.input or {},
+            bound_tool_codes=bound_tool_codes,
+            version_config=version_config,
+            tool_risk_levels=tool_risk_levels,
         )
         plan.status = "running"
         plan_dict = plan_to_dict(plan)
@@ -1097,6 +1105,31 @@ class TaskEngine:
             return {}
         return dict(version.config or {})
 
+    def _agent_tool_bindings(
+        self, agent: AgentModel | None
+    ) -> tuple[list[str], dict[str, str]]:
+        if agent is None:
+            return [], {}
+        from sqlalchemy import select
+
+        from infrastructure.db.models.agent import AgentToolModel
+        from infrastructure.db.models.tool import ToolModel
+
+        rows = self._session.execute(
+            select(ToolModel.code, ToolModel.risk_level, ToolModel.enabled)
+            .join(AgentToolModel, AgentToolModel.tool_id == ToolModel.id)
+            .where(AgentToolModel.agent_id == agent.id)
+            .order_by(ToolModel.code.asc())
+        ).all()
+        codes: list[str] = []
+        risks: dict[str, str] = {}
+        for code, risk_level, enabled in rows:
+            if not enabled:
+                continue
+            codes.append(str(code))
+            risks[str(code)] = str(risk_level or "R1")
+        return codes, risks
+
     def _cs_context_bundles(self, context: dict) -> tuple[dict, dict, dict, dict, dict]:
         task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
 
@@ -1187,7 +1220,7 @@ class TaskEngine:
         runtime_id: UUID | None,
         agent_code: str | None,
     ) -> dict:
-        """CS 起草：优先 Agent 绑定的 Runtime Resource（Dify 工作流），失败回退本地模板。"""
+        """CS 起草：优先 Agent 绑定的 Runtime（DeepSeek / Dify），失败回退本地模板。"""
         local = self._compose_cs_local_draft(context=context, title=str(step.get("title") or "起草客户回复"))
         timer = perf_counter()
         started = datetime.now(UTC)
@@ -1196,12 +1229,26 @@ class TaskEngine:
             version_config = {}
 
         runtime_model = self._session.get(RuntimeModel, runtime_id) if runtime_id else None
+        deepseek_ready = False
+        if runtime_model is not None and runtime_model.provider == "deepseek":
+            from infrastructure.config.settings import get_settings
+
+            auth = runtime_model.auth_config or {}
+            deepseek_ready = bool(
+                (auth.get("api_key") or auth.get("token") or get_settings().deepseek_api_key or "")
+                .strip()
+            )
         can_call = (
             runtime_model is not None
-            and runtime_model.status == "active"
             and (
-                runtime_model.provider != "dify"
-                or bool((runtime_model.endpoint or "").strip())
+                (
+                    runtime_model.status == "active"
+                    and (
+                        runtime_model.provider != "dify"
+                        or bool((runtime_model.endpoint or "").strip())
+                    )
+                )
+                or deepseek_ready
             )
         )
 

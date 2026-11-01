@@ -13,7 +13,7 @@ from infrastructure.db.models.agent import (
     AgentToolModel,
     AgentVersionModel,
 )
-from infrastructure.db.models.skill import SkillModel, SkillToolModel
+from infrastructure.db.models.skill import SkillModel, SkillToolModel, SkillVersionModel
 from infrastructure.db.models.tool import ToolModel
 
 
@@ -109,6 +109,40 @@ class AgentPlatformRepository:
         model = self._session.scalar(select(ToolModel).where(ToolModel.code == code))
         return _to_tool(model) if model else None
 
+    def create_tool(
+        self,
+        *,
+        name: str,
+        code: str,
+        type: str = "api",
+        description: str | None = None,
+        input_schema: dict | None = None,
+        output_schema: dict | None = None,
+        endpoint: str | None = None,
+        risk_level: str = "R1",
+        timeout_ms: int = 30000,
+    ) -> Tool:
+        if self.get_tool_by_code(code) is not None:
+            raise ValueError(f"Tool code 已存在: {code}")
+        model = ToolModel(
+            id=uuid4(),
+            name=name,
+            code=code,
+            type=type,
+            description=description,
+            input_schema=input_schema or {},
+            output_schema=output_schema or {},
+            endpoint=endpoint,
+            risk_level=risk_level,
+            timeout_ms=timeout_ms,
+            retry_policy={},
+            enabled=True,
+            version=1,
+        )
+        self._session.add(model)
+        self._session.flush()
+        return _to_tool(model)
+
     def list_skills(self) -> list[Skill]:
         statement = (
             select(SkillModel)
@@ -134,6 +168,57 @@ class AgentPlatformRepository:
         )
         model = self._session.scalar(statement)
         return _to_skill(model) if model else None
+
+    def create_skill(
+        self,
+        *,
+        name: str,
+        code: str,
+        description: str | None = None,
+        input_schema: dict | None = None,
+        output_schema: dict | None = None,
+        risk_level: str = "R1",
+        tool_ids: list[UUID] | None = None,
+    ) -> Skill:
+        if self.get_skill_by_code(code) is not None:
+            raise ValueError(f"Skill code 已存在: {code}")
+        model = SkillModel(
+            id=uuid4(),
+            name=name,
+            code=code,
+            description=description,
+            input_schema=input_schema or {},
+            output_schema=output_schema or {},
+            risk_level=risk_level,
+            status="active",
+            current_version=1,
+        )
+        self._session.add(model)
+        self._session.flush()
+        self._session.add(
+            SkillVersionModel(
+                id=uuid4(),
+                skill_id=model.id,
+                version=1,
+                input_schema=input_schema or {},
+                output_schema=output_schema or {},
+                config={},
+                status="published",
+            )
+        )
+        for index, tool_id in enumerate(tool_ids or []):
+            self._session.add(
+                SkillToolModel(
+                    id=uuid4(),
+                    skill_id=model.id,
+                    tool_id=tool_id,
+                    sort_order=index,
+                )
+            )
+        self._session.flush()
+        created = self.get_skill(model.id)
+        assert created is not None
+        return created
 
     def list_agents(self) -> list[Agent]:
         statement = (

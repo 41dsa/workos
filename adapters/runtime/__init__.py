@@ -1,5 +1,6 @@
 from adapters.runtime.coze import CozeRuntimeAdapter
 from adapters.runtime.custom import CustomRuntimeAdapter
+from adapters.runtime.deepseek import DeepSeekRuntimeAdapter
 from adapters.runtime.dify import DifyRuntimeAdapter
 from adapters.runtime.langgraph import LangGraphRuntimeAdapter
 from adapters.runtime.mock import MockRuntimeAdapter
@@ -13,6 +14,7 @@ __all__ = [
     "MockRuntimeAdapter",
     "CustomRuntimeAdapter",
     "DifyRuntimeAdapter",
+    "DeepSeekRuntimeAdapter",
     "CozeRuntimeAdapter",
     "N8nRuntimeAdapter",
     "LangGraphRuntimeAdapter",

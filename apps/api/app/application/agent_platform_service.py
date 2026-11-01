@@ -24,6 +24,36 @@ class AgentPlatformService:
             raise NotFoundError("Tool 不存在")
         return tool
 
+    def create_tool(
+        self,
+        *,
+        name: str,
+        code: str,
+        type: str = "api",
+        description: str | None = None,
+        input_schema: dict | None = None,
+        output_schema: dict | None = None,
+        endpoint: str | None = None,
+        risk_level: str = "R1",
+        timeout_ms: int = 30000,
+    ) -> Tool:
+        try:
+            tool = self._repo.create_tool(
+                name=name,
+                code=code,
+                type=type,
+                description=description,
+                input_schema=input_schema,
+                output_schema=output_schema,
+                endpoint=endpoint,
+                risk_level=risk_level,
+                timeout_ms=timeout_ms,
+            )
+        except ValueError as exc:
+            raise ValidationFailedError(str(exc)) from exc
+        self._session.commit()
+        return tool
+
     def list_skills(self) -> list[Skill]:
         return self._repo.list_skills()
 
@@ -31,6 +61,32 @@ class AgentPlatformService:
         skill = self._repo.get_skill(skill_id)
         if skill is None:
             raise NotFoundError("Skill 不存在")
+        return skill
+
+    def create_skill(
+        self,
+        *,
+        name: str,
+        code: str,
+        description: str | None = None,
+        input_schema: dict | None = None,
+        output_schema: dict | None = None,
+        risk_level: str = "R1",
+        tool_ids: list[UUID] | None = None,
+    ) -> Skill:
+        try:
+            skill = self._repo.create_skill(
+                name=name,
+                code=code,
+                description=description,
+                input_schema=input_schema,
+                output_schema=output_schema,
+                risk_level=risk_level,
+                tool_ids=tool_ids,
+            )
+        except ValueError as exc:
+            raise ValidationFailedError(str(exc)) from exc
+        self._session.commit()
         return skill
 
     def list_agents(self) -> list[Agent]:

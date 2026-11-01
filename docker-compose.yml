@@ -71,6 +71,10 @@ services:
       # 172.17.0.1 is the docker0 bridge (host.docker.internal often 502s for host loopback services on Desktop).
       WORKOS_REWRITE_LOCALHOST: "1"
       WORKOS_DOCKER_HOST_GATEWAY: ${WORKOS_DOCKER_HOST_GATEWAY:-172.17.0.1}
+      # DeepSeek 真实 LLM（密钥写在宿主机 .env，compose 透传进 API 容器）
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     # Reach Dify/n8n on the host machine from containers.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -105,6 +109,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       WORKOS_REWRITE_LOCALHOST: "1"
       WORKOS_DOCKER_HOST_GATEWAY: ${WORKOS_DOCKER_HOST_GATEWAY:-172.17.0.1}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

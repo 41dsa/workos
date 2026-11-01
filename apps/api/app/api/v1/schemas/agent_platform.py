@@ -21,6 +21,18 @@ class ToolOut(BaseModel):
     created_at: datetime | None = None
 
 
+class ToolCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=1, max_length=100)
+    type: str = "api"
+    description: str | None = None
+    input_schema: dict = Field(default_factory=dict)
+    output_schema: dict = Field(default_factory=dict)
+    endpoint: str | None = None
+    risk_level: str = "R1"
+    timeout_ms: int = 30000
+
+
 class SkillOut(BaseModel):
     id: UUID
     name: str
@@ -33,6 +45,16 @@ class SkillOut(BaseModel):
     current_version: int
     tool_ids: list[UUID] = []
     created_at: datetime | None = None
+
+
+class SkillCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=1, max_length=100)
+    description: str | None = None
+    input_schema: dict = Field(default_factory=dict)
+    output_schema: dict = Field(default_factory=dict)
+    risk_level: str = "R1"
+    tool_ids: list[UUID] = []
 
 
 class AgentVersionOut(BaseModel):
@@ -98,4 +120,9 @@ class AgentUpdateRequest(BaseModel):
     tool_ids: list[UUID] | None = None
     knowledge_space_ids: list[UUID] | None = None
     # Merged into current AgentVersion.config (e.g. draft_resource_id for CS→Dify).
+    version_config: dict | None = None
+
+
+class AgentPlanPreviewRequest(BaseModel):
+    tool_ids: list[UUID] | None = None
     version_config: dict | None = None

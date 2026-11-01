@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from adapters.runtime import (
     CozeRuntimeAdapter,
     CustomRuntimeAdapter,
+    DeepSeekRuntimeAdapter,
     DifyRuntimeAdapter,
     LangGraphRuntimeAdapter,
     MockRuntimeAdapter,
@@ -70,6 +71,7 @@ class RuntimeGateway:
             "custom": CustomRuntimeAdapter(),
             "mock": MockRuntimeAdapter(),
             "dify": DifyRuntimeAdapter(),
+            "deepseek": DeepSeekRuntimeAdapter(),
             "coze": CozeRuntimeAdapter(),
             "n8n": N8nRuntimeAdapter(),
             "langgraph": LangGraphRuntimeAdapter(),
@@ -118,7 +120,8 @@ class RuntimeGateway:
         if "status" in changed and status is not None:
             model.status = status
         elif "endpoint" in changed or "api_key" in changed:
-            if model.endpoint:
+            has_key = bool((model.auth_config or {}).get("api_key") or (model.auth_config or {}).get("token"))
+            if model.endpoint or (model.provider == "deepseek" and has_key):
                 model.status = "active"
             elif model.code != "mock-runtime":
                 model.status = "disconnected"
@@ -255,6 +258,17 @@ class RuntimeGateway:
         extra = dict(model.config or {})
         auth = dict(model.auth_config or {})
         endpoint = model.endpoint
+        # DeepSeek: prefer Runtime 凭证，否则回落环境变量（密钥稍后可只写 .env）
+        if model.provider == "deepseek":
+            from infrastructure.config.settings import get_settings
+
+            settings = get_settings()
+            if not (auth.get("api_key") or auth.get("token")) and settings.deepseek_api_key:
+                auth["api_key"] = settings.deepseek_api_key.strip()
+            if not (endpoint or "").strip():
+                endpoint = (settings.deepseek_base_url or "https://api.deepseek.com").rstrip("/")
+            if not extra.get("model"):
+                extra["model"] = settings.deepseek_model or "deepseek-flash"
         if resource is not None:
             meta = dict(resource.metadata_ or {})
             extra["resource_type"] = resource.resource_type
@@ -308,7 +322,14 @@ class RuntimeGateway:
     ) -> RuntimeResult:
         model = self.get_runtime(runtime_id)
         if model.status != "active":
-            raise ValidationFailedError(f"Runtime 状态不可用: {model.status}")
+            # DeepSeek 允许仅靠 .env 密钥运行，无需先在 UI 点「启用」
+            from infrastructure.config.settings import get_settings
+
+            allow_env_deepseek = (
+                model.provider == "deepseek" and bool(get_settings().deepseek_api_key.strip())
+            )
+            if not allow_env_deepseek:
+                raise ValidationFailedError(f"Runtime 状态不可用: {model.status}")
 
         resource_model: RuntimeResourceModel | None = None
         if resource_id is not None:

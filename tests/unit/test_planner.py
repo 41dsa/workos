@@ -65,6 +65,33 @@ def test_cs_agent_plan_ends_with_r4_reply() -> None:
     assert plan.steps[-2].title == "起草客户回复"
 
 
+def test_cs_agent_plan_follows_bound_tools() -> None:
+    plan = build_execution_plan(
+        task_id="task_cs_partial",
+        agent_code="customer-service-agent",
+        input_data={},
+        bound_tool_codes=["query_customer", "reply_customer"],
+        version_config={"enable_runtime_draft": True},
+    )
+    assert [step.tool_code for step in plan.steps if step.type == "tool"] == [
+        "query_customer",
+        "reply_customer",
+    ]
+    assert any(step.type == "runtime_draft" for step in plan.steps)
+
+
+def test_cs_agent_plan_can_disable_draft() -> None:
+    plan = build_execution_plan(
+        task_id="task_cs_nodraft",
+        agent_code="customer-service-agent",
+        input_data={},
+        bound_tool_codes=["query_order"],
+        version_config={"enable_runtime_draft": False},
+    )
+    assert [step.type for step in plan.steps] == ["tool"]
+    assert plan.steps[0].tool_code == "query_order"
+
+
 def test_research_agent_plan_uses_web_search() -> None:
     plan = build_execution_plan(
         task_id="task_research",
