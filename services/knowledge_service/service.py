@@ -13,7 +13,12 @@ from infrastructure.db.models.knowledge import (
     KnowledgeSpaceModel,
     MemoryModel,
 )
-from services.knowledge_service.embeddings import cosine_similarity, keyword_score, mock_embed
+from services.knowledge_service.embeddings import (
+    cosine_similarity,
+    embed_text,
+    embed_texts,
+    keyword_score,
+)
 
 
 class KnowledgeService:
@@ -140,7 +145,7 @@ class KnowledgeService:
                 select(DocumentChunkModel).where(DocumentChunkModel.knowledge_space_id == space_id)
             ).all()
         )
-        query_embedding = mock_embed(query)
+        query_embedding = embed_text(query)
         scored: list[SearchHit] = []
         for chunk in chunks:
             document = self._session.get(DocumentModel, chunk.document_id)
@@ -216,6 +221,8 @@ class KnowledgeService:
         meta = dict(document.metadata_ or {})
         meta["content"] = content
         document.metadata_ = meta
+        # Batch embed when SiliconFlow is configured; mock path is also fine one-by-one via embed_texts
+        vectors = embed_texts(chunks)
         for index, chunk_text in enumerate(chunks):
             self._session.add(
                 DocumentChunkModel(
@@ -224,7 +231,7 @@ class KnowledgeService:
                     knowledge_space_id=document.knowledge_space_id,
                     chunk_index=index,
                     content=chunk_text,
-                    embedding=mock_embed(chunk_text),
+                    embedding=vectors[index],
                     metadata_={"char_count": len(chunk_text)},
                 )
             )

@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
 
+    # SiliconFlow embeddings（知识库真实向量；无 Key 时回退 mock_embed）
+    siliconflow_api_key: str = ""
+    siliconflow_base_url: str = "https://api.siliconflow.cn/v1"
+    siliconflow_embedding_model: str = "Qwen/Qwen3-VL-Embedding-8B"
+
     dify_base_url: str = ""
     dify_api_key: str = ""
     coze_base_url: str = ""

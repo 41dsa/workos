@@ -15,6 +15,10 @@ import type {
 import { hasPermission } from "@/lib/auth/permissions";
 
 const TEXT_FILE_TYPES = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
+const DOCX_FILE_TYPES = [".docx"];
+const UPLOAD_FILE_TYPES = [...TEXT_FILE_TYPES, ...DOCX_FILE_TYPES];
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export default function KnowledgePage() {
   const { user, loading, refresh, permissionKeys } = useAuthSession();
@@ -27,6 +31,10 @@ export default function KnowledgePage() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [docName, setDocName] = useState("");
   const [docContent, setDocContent] = useState("");
+  const [showCreateSpace, setShowCreateSpace] = useState(false);
+  const [spaceName, setSpaceName] = useState("");
+  const [spaceDescription, setSpaceDescription] = useState("");
+  const [spaceVisibility, setSpaceVisibility] = useState("internal");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,6 +101,36 @@ export default function KnowledgePage() {
     }
   }
 
+  async function createSpace() {
+    if (!canWrite) return;
+    const name = spaceName.trim();
+    if (!name) {
+      setError("请填写知识空间名称");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await apiClient.post<KnowledgeSpace>("/knowledge", {
+        name,
+        description: spaceDescription.trim() || null,
+        visibility: spaceVisibility,
+      });
+      setSpaceName("");
+      setSpaceDescription("");
+      setSpaceVisibility("internal");
+      setShowCreateSpace(false);
+      setMessage(`已创建知识空间「${created.name}」`);
+      setError(null);
+      setHits([]);
+      await loadSpaces();
+      setSelectedId(created.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建知识空间失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function uploadDocument() {
     if (!selectedId || !canWrite) return;
     const name = docName.trim();
@@ -137,23 +175,45 @@ export default function KnowledgePage() {
     }
   }
 
-  function onPickFile(file: File | null) {
+  async function onPickFile(file: File | null) {
     if (!file) return;
     const lower = file.name.toLowerCase();
-    const allowed = TEXT_FILE_TYPES.some((ext) => lower.endsWith(ext));
+    const allowed = UPLOAD_FILE_TYPES.some((ext) => lower.endsWith(ext));
     if (!allowed) {
-      setError(`暂仅支持文本文件：${TEXT_FILE_TYPES.join(" / ")}`);
+      setError(`暂仅支持：${UPLOAD_FILE_TYPES.join(" / ")}`);
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === "string" ? reader.result : "";
+    const applyPickedText = (text: string) => {
       setDocContent(text);
       if (!docName.trim()) {
         setDocName(file.name.replace(/\.[^.]+$/, "") || file.name);
       }
       setError(null);
       setMessage(`已读取本地文件「${file.name}」，确认后点击入库`);
+    };
+    if (DOCX_FILE_TYPES.some((ext) => lower.endsWith(ext))) {
+      setBusy(true);
+      try {
+        const mammoth = await import("mammoth");
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.extractRawText({ arrayBuffer });
+        const text = (result.value || "").trim();
+        if (!text) {
+          setError("未能从 docx 中提取正文，请检查文件或改为粘贴文本");
+          return;
+        }
+        applyPickedText(text);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "读取 docx 失败");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === "string" ? reader.result : "";
+      applyPickedText(text);
     };
     reader.onerror = () => setError("读取本地文件失败");
     reader.readAsText(file, "utf-8");
@@ -194,6 +254,7 @@ export default function KnowledgePage() {
               setSelectedId(space.id);
               setHits([]);
               setMessage(null);
+              setShowCreateSpace(false);
             }}
           >
             <div className="flex items-start justify-between gap-3">
@@ -204,7 +265,84 @@ export default function KnowledgePage() {
             <div className="mt-3 text-xs text-muted">文档 {space.document_count}</div>
           </button>
         ))}
+        {canWrite ? (
+          <button
+            type="button"
+            className={`border border-dashed p-4 text-left ${
+              showCreateSpace ? "border-ink bg-panel" : "border-line bg-panel hover:border-ink/50"
+            }`}
+            onClick={() => {
+              setShowCreateSpace(true);
+              setMessage(null);
+              setError(null);
+            }}
+          >
+            <div className="font-semibold text-ink">+ 新建知识空间</div>
+            <p className="mt-2 text-sm text-muted">创建独立知识库，再上传文档做检索</p>
+          </button>
+        ) : null}
       </div>
+
+      {canWrite && showCreateSpace ? (
+        <section className="border border-line bg-panel p-4">
+          <h2 className="font-medium text-ink">新建知识空间</h2>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <label className="block text-sm md:col-span-2">
+              <span className="text-xs text-muted">名称</span>
+              <input
+                className="mt-1 w-full border border-line bg-white px-3 py-2"
+                value={spaceName}
+                onChange={(event) => setSpaceName(event.target.value)}
+                placeholder="例如：销售话术知识库"
+              />
+            </label>
+            <label className="block text-sm md:col-span-2">
+              <span className="text-xs text-muted">描述（可选）</span>
+              <input
+                className="mt-1 w-full border border-line bg-white px-3 py-2"
+                value={spaceDescription}
+                onChange={(event) => setSpaceDescription(event.target.value)}
+                placeholder="用途说明"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs text-muted">可见性</span>
+              <select
+                className="mt-1 w-full border border-line bg-white px-3 py-2"
+                value={spaceVisibility}
+                onChange={(event) => setSpaceVisibility(event.target.value)}
+              >
+                <option value="internal">internal（内部）</option>
+                <option value="private">private（私有）</option>
+                <option value="public">public（公开）</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="border border-ink bg-ink px-4 py-2 text-sm text-white disabled:opacity-60"
+              disabled={busy}
+              onClick={() => void createSpace()}
+            >
+              创建
+            </button>
+            <button
+              type="button"
+              className="border border-line px-4 py-2 text-sm disabled:opacity-60"
+              disabled={busy}
+              onClick={() => {
+                setShowCreateSpace(false);
+                setSpaceName("");
+                setSpaceDescription("");
+                setSpaceVisibility("internal");
+              }}
+            >
+              取消
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {selectedSpace ? (
         <div className="grid gap-4 xl:grid-cols-2">
@@ -246,6 +384,9 @@ export default function KnowledgePage() {
 
           <section className="border border-line bg-panel p-4">
             <h2 className="font-medium text-ink">上传 / 入库</h2>
+            <p className="mt-1 text-xs text-muted">
+              配置 SILICONFLOW_API_KEY 后使用真实向量；更换模型或新填密钥后请点「重建索引」。
+            </p>
             {!canWrite ? (
               <p className="mt-2 text-sm text-muted">当前账号无 knowledge:write，仅可检索。</p>
             ) : (
@@ -261,13 +402,14 @@ export default function KnowledgePage() {
                 </label>
                 <label className="block">
                   <span className="text-xs text-muted">
-                    本地文本文件（{TEXT_FILE_TYPES.join(" / ")}）
+                    本地文件（{UPLOAD_FILE_TYPES.join(" / ")}）
                   </span>
                   <input
                     type="file"
-                    accept={TEXT_FILE_TYPES.join(",")}
+                    accept={[...UPLOAD_FILE_TYPES, DOCX_MIME].join(",")}
                     className="mt-1 block w-full text-xs"
-                    onChange={(event) => onPickFile(event.target.files?.[0] ?? null)}
+                    disabled={busy}
+                    onChange={(event) => void onPickFile(event.target.files?.[0] ?? null)}
                   />
                 </label>
                 <label className="block">
