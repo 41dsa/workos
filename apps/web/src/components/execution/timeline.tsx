@@ -23,12 +23,14 @@ export type TimelineEvent = {
 
 const STAGE_LABEL: Record<string, string> = {
   plan_step: "计划步骤",
-  tool_call: "工具",
+  tool_call: "工具调用",
   reasoning: "推理",
   retrieval: "知识检索",
   skill: "技能",
   tool: "工具",
   approval: "审批",
+  runtime_draft: "起草回复",
+  runtime_rag: "知识问答",
 };
 
 type Props = {
@@ -108,7 +110,10 @@ export function ExecutionTimeline({ events, mode = "business" }: Props) {
         const stage =
           event.kind === "tool_call"
             ? "工具"
-            : STAGE_LABEL[event.type || event.kind] || event.kind;
+            : STAGE_LABEL[event.type || ""] ||
+              STAGE_LABEL[event.kind] ||
+              event.type ||
+              event.kind;
         const detail =
           event.kind === "tool_call"
             ? toolDisplayTitle(event.tool_code, event.title)
