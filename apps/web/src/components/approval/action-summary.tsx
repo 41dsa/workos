@@ -12,6 +12,8 @@ type Props = {
   actionType: string;
   proposedAction?: Record<string, unknown> | null;
   impact?: Record<string, unknown> | null;
+  /** 策略引擎原始判定文案，仅放入调试区，不作为主文案 */
+  policyReason?: string | null;
   compact?: boolean;
 };
 
@@ -19,6 +21,7 @@ export function ApprovalActionSummary({
   actionType,
   proposedAction,
   impact,
+  policyReason,
   compact = false,
 }: Props) {
   const [openRaw, setOpenRaw] = useState(false);
@@ -54,7 +57,15 @@ export function ApprovalActionSummary({
         </button>
         {openRaw ? (
           <pre className="mt-2 max-h-56 overflow-auto rounded border border-line bg-white p-2 text-xs text-muted">
-            {JSON.stringify({ proposed_action: proposedAction, impact }, null, 2)}
+            {JSON.stringify(
+              {
+                proposed_action: proposedAction,
+                impact,
+                policy_reason: policyReason || null,
+              },
+              null,
+              2,
+            )}
           </pre>
         ) : null}
       </div>

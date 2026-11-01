@@ -10,7 +10,11 @@ import { StatusBadge, formatStatusLabel } from "@/components/common/status-badge
 import { RiskRulesPanel } from "@/components/policy/risk-rules-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
-import { formatApprovalActionTitle } from "@/lib/execution/approval-summary";
+import {
+  formatApprovalActionTitle,
+  formatApprovalBusinessWhy,
+  formatApprovalGateSummary,
+} from "@/lib/execution/approval-summary";
 
 type Approval = {
   id: string;
@@ -84,7 +88,9 @@ export default function ApprovalDetailPage() {
                 <h1 className="text-2xl font-semibold text-ink">
                   {formatApprovalActionTitle(item.action_type, item.proposed_action)}
                 </h1>
-                <p className="mt-1 text-sm text-muted">{item.reason}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {formatApprovalGateSummary(item.risk_level)}
+                </p>
               </div>
               <div className="flex gap-2">
                 <StatusBadge status={item.risk_level} />
@@ -98,7 +104,13 @@ export default function ApprovalDetailPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <section className="border border-line bg-panel p-4">
               <h2 className="font-medium">为什么要做</h2>
-              <p className="mt-2 text-sm text-muted">{item.reason}</p>
+              <p className="mt-2 text-sm text-muted">
+                {formatApprovalBusinessWhy({
+                  actionType: item.action_type,
+                  proposedAction: item.proposed_action,
+                  taskTitle: item.task_title,
+                })}
+              </p>
             </section>
             <section className="border border-line bg-panel p-4">
               <h2 className="font-medium">风险与后果</h2>
@@ -113,6 +125,7 @@ export default function ApprovalDetailPage() {
                 actionType={item.action_type}
                 proposedAction={item.proposed_action}
                 impact={item.impact}
+                policyReason={item.reason}
               />
             </section>
           </div>

@@ -16,6 +16,33 @@ export function formatApprovalActionTitle(actionType: string, proposed?: Dict | 
   return toolDisplayTitle(tool, actionType);
 }
 
+/** 业务可读的「为何进入审批」说明；不含 tool code / 策略内部字段。 */
+export function formatApprovalGateSummary(riskLevel: string): string {
+  switch (riskLevel) {
+    case "R5":
+      return "高风险操作，必须人工批准后才会执行";
+    case "R4":
+      return "对外发送，需人工批准后才会执行";
+    case "R3":
+      return "涉及业务数据变更，需确认后执行";
+    default:
+      return "按策略需人工确认后继续执行";
+  }
+}
+
+export function formatApprovalBusinessWhy(params: {
+  actionType: string;
+  proposedAction?: Dict | null;
+  taskTitle?: string | null;
+}): string {
+  const action = formatApprovalActionTitle(params.actionType, params.proposedAction);
+  const task = params.taskTitle?.trim();
+  if (task) {
+    return `任务「${task}」执行到「${action}」，需要你确认后才能继续。`;
+  }
+  return `准备执行「${action}」，需要你确认后才能继续。`;
+}
+
 export function formatApprovalImpact(impact?: Dict | null): string[] {
   const data = impact || {};
   const lines: string[] = [];
