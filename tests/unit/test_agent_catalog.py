@@ -17,6 +17,7 @@ def test_visible_agents_exclude_sales_scm_and_shells() -> None:
     assert is_agent_visible("scm-agent") is False
     assert is_agent_visible("hr-agent") is False
     assert is_agent_visible("finance-agent") is False
+    assert is_agent_visible("custom-ops-helper") is True
 
 
 def test_demo_list_hides_inquiry_and_scm() -> None:

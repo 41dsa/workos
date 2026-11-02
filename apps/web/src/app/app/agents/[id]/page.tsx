@@ -493,6 +493,10 @@ export default function AgentDetailPage() {
 
                 <section>
                   <div className="mb-2 font-medium">技能 Skills</div>
+                  <p className="mb-2 text-xs text-muted">
+                    下方是平台技能目录（共用）。勾选只绑定<strong>当前员工</strong>，不会让所有
+                    AI 员工共用同一套能力；保存/发布后写入本 Agent 的 skill 绑定。
+                  </p>
                   <div className="grid gap-2 md:grid-cols-2">
                     {skills.map((skill) => (
                       <label
@@ -522,7 +526,11 @@ export default function AgentDetailPage() {
                 </section>
 
                 <section>
-                  <div className="mb-2 font-medium">工具 Tools（勾选后会进入执行计划）</div>
+                  <div className="mb-2 font-medium">工具 Tools（勾选后进入本员工执行计划）</div>
+                  <p className="mb-2 text-xs text-muted">
+                    工具定义平台共用；是否启用看本员工勾选。客服/内容等场景请只勾与目标相关的
+                    Tool，避免无关步骤进计划。
+                  </p>
                   <div className="grid max-h-72 gap-2 overflow-y-auto md:grid-cols-2">
                     {tools.map((tool) => (
                       <label

@@ -43,7 +43,13 @@ HIDDEN_DEMO_CODES: frozenset[str] = frozenset(
 
 
 def is_agent_visible(code: str) -> bool:
-    return code in VISIBLE_AGENT_CODES
+    """Product list: six scenario agents + user-created customs; hide legacy/shells."""
+    if code in HIDDEN_KEEP_AGENT_CODES or code in SHELL_AGENT_CODES:
+        return False
+    if code in VISIBLE_AGENT_CODES:
+        return True
+    # Custom codes created via API /「新建 AI 员工」默认可见。
+    return True
 
 
 def is_demo_listed(code: str) -> bool:
