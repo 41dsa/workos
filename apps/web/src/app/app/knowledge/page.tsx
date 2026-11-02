@@ -13,12 +13,21 @@ import type {
   SearchHit,
 } from "@/lib/api/types-domain";
 import { hasPermission } from "@/lib/auth/permissions";
+import { extractDocxPlainText } from "@/lib/knowledge/extract-docx-text";
 
 const TEXT_FILE_TYPES = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
 const DOCX_FILE_TYPES = [".docx"];
 const UPLOAD_FILE_TYPES = [...TEXT_FILE_TYPES, ...DOCX_FILE_TYPES];
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+async function extractTextFromUploadFile(file: File): Promise<string> {
+  const lower = file.name.toLowerCase();
+  if (DOCX_FILE_TYPES.some((ext) => lower.endsWith(ext))) {
+    return extractDocxPlainText(await file.arrayBuffer());
+  }
+  return (await file.text()).trim();
+}
 
 export default function KnowledgePage() {
   const { user, loading, refresh, permissionKeys } = useAuthSession();
@@ -31,6 +40,7 @@ export default function KnowledgePage() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [docName, setDocName] = useState("");
   const [docContent, setDocContent] = useState("");
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [showCreateSpace, setShowCreateSpace] = useState(false);
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
@@ -134,21 +144,34 @@ export default function KnowledgePage() {
   async function uploadDocument() {
     if (!selectedId || !canWrite) return;
     const name = docName.trim();
-    const content = docContent.trim();
-    if (!name || !content) {
-      setError("请填写文档名称与正文内容");
+    if (!name) {
+      setError("请填写文档名称");
       return;
     }
     setBusy(true);
     try {
+      let content = docContent.trim();
+      if (!content && pickedFile) {
+        content = await extractTextFromUploadFile(pickedFile);
+        setDocContent(content);
+      }
+      if (!content) {
+        setError("请选择本地文件，或粘贴正文内容");
+        setBusy(false);
+        return;
+      }
+      const mimeType = pickedFile?.name.toLowerCase().endsWith(".docx")
+        ? DOCX_MIME
+        : "text/plain";
       await apiClient.post(`/knowledge/${selectedId}/documents`, {
         name,
         content,
-        source_type: "manual",
-        mime_type: "text/plain",
+        source_type: pickedFile ? "upload" : "manual",
+        mime_type: mimeType,
       });
       setDocName("");
       setDocContent("");
+      setPickedFile(null);
       setMessage(`已入库「${name}」，可立即混合检索验证 RAG`);
       setError(null);
       await Promise.all([loadSpaces(), loadSpaceDetail(selectedId)]);
@@ -183,40 +206,30 @@ export default function KnowledgePage() {
       setError(`暂仅支持：${UPLOAD_FILE_TYPES.join(" / ")}`);
       return;
     }
-    const applyPickedText = (text: string) => {
-      setDocContent(text);
-      if (!docName.trim()) {
-        setDocName(file.name.replace(/\.[^.]+$/, "") || file.name);
-      }
-      setError(null);
-      setMessage(`已读取本地文件「${file.name}」，确认后点击入库`);
-    };
-    if (DOCX_FILE_TYPES.some((ext) => lower.endsWith(ext))) {
-      setBusy(true);
-      try {
-        const mammoth = await import("mammoth");
-        const arrayBuffer = await file.arrayBuffer();
-        const result = await mammoth.extractRawText({ arrayBuffer });
-        const text = (result.value || "").trim();
-        if (!text) {
-          setError("未能从 docx 中提取正文，请检查文件或改为粘贴文本");
-          return;
-        }
-        applyPickedText(text);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "读取 docx 失败");
-      } finally {
-        setBusy(false);
-      }
-      return;
+    setPickedFile(file);
+    if (!docName.trim()) {
+      setDocName(file.name.replace(/\.[^.]+$/, "") || file.name);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === "string" ? reader.result : "";
-      applyPickedText(text);
-    };
-    reader.onerror = () => setError("读取本地文件失败");
-    reader.readAsText(file, "utf-8");
+    setBusy(true);
+    setMessage(`正在读取「${file.name}」…`);
+    try {
+      const text = await extractTextFromUploadFile(file);
+      if (!text) {
+        setDocContent("");
+        setError("未能从文件中提取正文，请检查文件或改为粘贴文本");
+        setMessage(null);
+        return;
+      }
+      setDocContent(text);
+      setError(null);
+      setMessage(`已从「${file.name}」提取正文（${text.length} 字），可直接点入库`);
+    } catch (err) {
+      setDocContent("");
+      setError(err instanceof Error ? err.message : "读取本地文件失败");
+      setMessage(null);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (loading) return <p className="text-sm text-muted">加载中…</p>;
@@ -411,14 +424,24 @@ export default function KnowledgePage() {
                     disabled={busy}
                     onChange={(event) => void onPickFile(event.target.files?.[0] ?? null)}
                   />
+                  {pickedFile ? (
+                    <p className="mt-1 text-xs text-muted">
+                      已选：{pickedFile.name}
+                      {docContent.trim()
+                        ? ` · 已提取 ${docContent.trim().length} 字，无需再手填正文`
+                        : " · 等待提取正文"}
+                    </p>
+                  ) : null}
                 </label>
                 <label className="block">
-                  <span className="text-xs text-muted">正文内容</span>
+                  <span className="text-xs text-muted">
+                    正文预览（选文件后自动填充，可编辑；也可不选文件直接粘贴）
+                  </span>
                   <textarea
                     className="mt-1 h-48 w-full border border-line bg-white px-3 py-2 font-mono text-xs"
                     value={docContent}
                     onChange={(event) => setDocContent(event.target.value)}
-                    placeholder="粘贴或通过文件导入文档正文…"
+                    placeholder="选择上方文件后自动填入；或在此粘贴正文…"
                     spellCheck={false}
                   />
                 </label>
