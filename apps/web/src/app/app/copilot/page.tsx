@@ -10,6 +10,11 @@ import { useAuthSession } from "@/hooks/use-auth-session";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Task } from "@/lib/api/types-domain";
+import {
+  extractTextFromUploadFile,
+  isSupportedMeetingUpload,
+  MEETING_UPLOAD_ACCEPT,
+} from "@/lib/files/extract-upload-text";
 import { formatAgentName, formatBusinessObjectType } from "@/lib/i18n/labels";
 
 type ContextBuild = {
@@ -22,7 +27,10 @@ const PRESETS = [
   "帮我处理 CUS10001 订单 SO20261030001 物流滞留投诉",
   "X100 售后政策是什么？",
   "写一篇 X100 智能电热水壶公众号种草文案",
+  "请根据附件整理会议纪要并提取行动项",
 ];
+
+const DEFAULT_MEETING_PROMPT = "请根据上传的会议文档整理纪要并提取行动项";
 
 export default function CopilotPage() {
   const { user, loading, refresh } = useAuthSession();
@@ -34,7 +42,11 @@ export default function CopilotPage() {
   const [context, setContext] = useState<ContextBuild | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [meetingFile, setMeetingFile] = useState<File | null>(null);
+  const [meetingTranscript, setMeetingTranscript] = useState("");
+  const [meetingFileBusy, setMeetingFileBusy] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(
     activeTaskId,
     Boolean(activeTaskId),
@@ -65,6 +77,16 @@ export default function CopilotPage() {
 
   const conversations = useMemo(() => tasks.slice(0, 12), [tasks]);
   const activeTask = tasks.find((task) => task.id === activeTaskId) ?? null;
+  const selectedAgent = agents.find((item) => item.id === agentId);
+  const isMeetingAgentSelected = selectedAgent?.code === "meeting-agent";
+  const canSubmit =
+    Boolean(agentId) && (Boolean(prompt.trim()) || Boolean(meetingTranscript.trim()));
+
+  function clearMeetingAttachment() {
+    setMeetingFile(null);
+    setMeetingTranscript("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
 
   function startNewSession() {
     setActiveTaskId(null);
@@ -72,6 +94,7 @@ export default function CopilotPage() {
     setStatus(null);
     setContext(null);
     setPrompt("");
+    clearMeetingAttachment();
     setError(null);
     window.requestAnimationFrame(() => {
       promptRef.current?.focus();
@@ -79,23 +102,62 @@ export default function CopilotPage() {
     });
   }
 
+  async function onPickMeetingFile(file: File | null) {
+    if (!file) {
+      clearMeetingAttachment();
+      return;
+    }
+    if (!isSupportedMeetingUpload(file)) {
+      setError("仅支持 .txt / .md / .docx 会议文档");
+      clearMeetingAttachment();
+      return;
+    }
+    setMeetingFileBusy(true);
+    setError(null);
+    try {
+      const text = await extractTextFromUploadFile(file);
+      if (!text.trim()) {
+        throw new Error("未能从文件中提取到文本");
+      }
+      setMeetingFile(file);
+      setMeetingTranscript(text);
+      if (!prompt.trim()) {
+        setPrompt(DEFAULT_MEETING_PROMPT);
+      }
+      const meetingAgent = agents.find((item) => item.code === "meeting-agent");
+      if (meetingAgent) {
+        setAgentId(meetingAgent.id);
+      }
+    } catch (err) {
+      clearMeetingAttachment();
+      setError(err instanceof Error ? err.message : "读取文件失败");
+    } finally {
+      setMeetingFileBusy(false);
+    }
+  }
+
   async function runPrompt() {
-    if (!agentId || !prompt.trim()) return;
+    if (!agentId || !canSubmit) return;
     setBusy(true);
     try {
       const selected = agents.find((item) => item.id === agentId);
-      const isKnowledge = /售后政策|知识库|是什么/.test(prompt);
-      const isCs = /投诉|客诉|滞留|运单|工单|CUS\d+|SO20/.test(prompt);
-      const isData = /统计|销售额|订单量|数据分析|汇总/.test(prompt);
+      const effectivePrompt = prompt.trim() || DEFAULT_MEETING_PROMPT;
+      const hasMeetingUpload = Boolean(meetingTranscript.trim());
+      const isKnowledge = /售后政策|知识库|是什么/.test(effectivePrompt);
+      const isCs = /投诉|客诉|滞留|运单|工单|CUS\d+|SO20/.test(effectivePrompt);
+      const isData = /统计|销售额|订单量|数据分析|汇总/.test(effectivePrompt);
       // 竞品/调研优先于「数据分析」，避免「冰丝短袖竞品分析」误走内部订单统计
       const isResearch = /竞品|市场研究|调研|对比.*市场|web.?search|品类分析|品牌对比/i.test(
-        prompt,
+        effectivePrompt,
       );
-      const isContent = /文案|种草|公众号|小红书|内容运营|写一篇/.test(prompt);
-      const isMeeting = /会议|纪要|周会|行动项|待办/.test(prompt);
+      const isContent = /文案|种草|公众号|小红书|内容运营|写一篇/.test(effectivePrompt);
+      const isMeeting =
+        hasMeetingUpload ||
+        selected?.code === "meeting-agent" ||
+        /会议|纪要|周会|行动项|待办/.test(effectivePrompt);
       const resolvedAgent =
         agents.find((item) =>
-          isCs
+          isCs && !hasMeetingUpload
             ? item.code === "customer-service-agent"
             : isMeeting
               ? item.code === "meeting-agent"
@@ -113,34 +175,53 @@ export default function CopilotPage() {
         setStatus(`已按提问改派：${resolvedAgent.name || resolvedAgent.code}`);
       }
 
+      const contextQuery = hasMeetingUpload
+        ? `${effectivePrompt}\n\n${meetingTranscript.slice(0, 800)}`
+        : effectivePrompt;
       const contextData = await apiClient.post<ContextBuild>("/context/build", {
-        query: prompt,
+        query: contextQuery,
         agent_id: resolvedAgent?.id,
       });
       setContext(contextData);
 
-      const customerNo = prompt.match(/CUS\d+/i)?.[0]?.toUpperCase();
-      const orderNo = prompt.match(/SO\d+/i)?.[0]?.toUpperCase();
-      const trackingNo = prompt.match(/(?:SF|YT|JD)\d+/i)?.[0]?.toUpperCase();
+      const customerNo = effectivePrompt.match(/CUS\d+/i)?.[0]?.toUpperCase();
+      const orderNo = effectivePrompt.match(/SO\d+/i)?.[0]?.toUpperCase();
+      const trackingNo = effectivePrompt.match(/(?:SF|YT|JD)\d+/i)?.[0]?.toUpperCase();
       const needsCsDemo =
         resolvedAgent?.code === "customer-service-agent" &&
-        /投诉|客诉|滞留|物流|包裹|运单|查一下订单|查订单/.test(prompt) &&
+        /投诉|客诉|滞留|物流|包裹|运单|查一下订单|查订单/.test(effectivePrompt) &&
         !customerNo &&
         !orderNo &&
         !trackingNo;
+      const meetingTitle =
+        meetingFile?.name.replace(/\.(txt|md|markdown|docx)$/i, "") ||
+        effectivePrompt.slice(0, 80);
+      const taskTitle = hasMeetingUpload
+        ? `会议纪要：${meetingTitle}`.slice(0, 120)
+        : effectivePrompt.slice(0, 120);
       const task = await apiClient.post<Task>("/tasks", {
-        title: prompt.slice(0, 120),
+        title: taskTitle,
         description: "由 Copilot 发起",
         agent_id: resolvedAgent?.id,
         risk_level: resolvedAgent?.risk_level ?? "R2",
         input: {
-          query: prompt,
-          customer: prompt.includes("ACME") ? "ACME" : undefined,
-          product: prompt.includes("X100") ? "X100" : undefined,
-          quantity: prompt.includes("500") ? 500 : undefined,
+          query: effectivePrompt,
+          customer: effectivePrompt.includes("ACME") ? "ACME" : undefined,
+          product: effectivePrompt.includes("X100") ? "X100" : undefined,
+          quantity: effectivePrompt.includes("500") ? 500 : undefined,
           customer_no: customerNo || (needsCsDemo ? "CUS10001" : undefined),
           order_no: orderNo || (needsCsDemo ? "SO20261030001" : undefined),
           tracking_no: trackingNo || (needsCsDemo ? "SF123456789" : undefined),
+          ...(hasMeetingUpload
+            ? {
+                transcript: meetingTranscript,
+                notes: meetingTranscript,
+                text: meetingTranscript,
+                title: meetingTitle,
+                meeting_title: meetingTitle,
+                source_file: meetingFile?.name,
+              }
+            : {}),
         },
         auto_start: true,
       });
@@ -151,6 +232,7 @@ export default function CopilotPage() {
       const refreshed = await apiClient.get<Task[]>("/tasks");
       setTasks(refreshed);
       setError(null);
+      clearMeetingAttachment();
     } catch (err) {
       setError(err instanceof Error ? err.message : "发起失败");
     } finally {
@@ -224,7 +306,11 @@ export default function CopilotPage() {
         <textarea
           ref={promptRef}
           className="min-h-24 w-full border border-line bg-white p-3 text-sm"
-          placeholder="描述要交给 AI 员工处理的事情，例如：帮我处理 CUS10001 物流投诉…"
+          placeholder={
+            isMeetingAgentSelected
+              ? "可粘贴会议原文，或上传 .txt / .md / .docx…"
+              : "描述要交给 AI 员工处理的事情，例如：帮我处理 CUS10001 物流投诉…"
+          }
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
@@ -234,6 +320,55 @@ export default function CopilotPage() {
             }
           }}
         />
+        <div
+          className={`rounded border border-dashed p-3 ${
+            isMeetingAgentSelected ? "border-ink/40 bg-surface/40" : "border-line"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={MEETING_UPLOAD_ACCEPT}
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                void onPickMeetingFile(file);
+              }}
+            />
+            <button
+              type="button"
+              className="border border-line bg-white px-3 py-1.5 text-sm disabled:opacity-60"
+              disabled={busy || meetingFileBusy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {meetingFileBusy ? "读取中…" : "上传会议文档"}
+            </button>
+            <span className="text-xs text-muted">支持 .txt / .md / .docx（会议文档 Agent）</span>
+            {meetingFile ? (
+              <button
+                type="button"
+                className="text-xs text-primary"
+                onClick={clearMeetingAttachment}
+              >
+                移除附件
+              </button>
+            ) : null}
+          </div>
+          {meetingFile ? (
+            <div className="mt-2 text-sm text-ink">
+              已附加：{meetingFile.name}
+              <span className="text-muted">
+                {" "}
+                · 已提取 {meetingTranscript.length.toLocaleString("zh-CN")} 字
+              </span>
+              <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap rounded border border-line bg-white p-2 text-xs text-muted">
+                {meetingTranscript.slice(0, 600)}
+                {meetingTranscript.length > 600 ? "…" : ""}
+              </pre>
+            </div>
+          ) : null}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <select
             className="border border-line bg-white px-3 py-2 text-sm"
@@ -250,7 +385,7 @@ export default function CopilotPage() {
           <button
             type="button"
             className="border border-ink bg-ink px-4 py-2 text-sm text-white disabled:opacity-60"
-            disabled={busy || !prompt.trim() || !agentId}
+            disabled={busy || meetingFileBusy || !canSubmit}
             onClick={() => void runPrompt()}
           >
             {busy ? "执行中…" : "发起任务"}

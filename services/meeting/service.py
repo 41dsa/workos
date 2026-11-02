@@ -76,18 +76,44 @@ class MeetingService:
     @staticmethod
     def _extract_actions(transcript: str) -> list[dict]:
         items: list[dict] = []
-        for line in transcript.splitlines():
-            cleaned = line.strip().lstrip("-•* ").strip()
+        in_action_section = False
+        for raw in transcript.splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            if line.lstrip("#").strip().startswith("行动项") or line.startswith("## 行动"):
+                in_action_section = True
+                continue
+            if line.startswith("#") and in_action_section:
+                in_action_section = False
+
+            cleaned = line.lstrip("-•* ").strip()
+            cleaned = cleaned.lstrip("[]【】xX✓✔ ").strip()
+            if cleaned.startswith("]"):
+                cleaned = cleaned[1:].strip()
             if not cleaned:
                 continue
             lowered = cleaned.lower()
-            if any(token in cleaned for token in ("待办", "行动", "跟进", "负责", "DDL", "截止")) or "todo" in lowered:
-                owner = "未指定"
-                if "负责" in cleaned:
-                    parts = cleaned.split("负责", 1)
-                    if len(parts) > 1 and parts[1].strip():
-                        owner = parts[1].strip().split()[0][:40]
-                items.append({"text": cleaned[:200], "owner": owner, "status": "open"})
+            looks_like_action = (
+                in_action_section
+                or any(token in cleaned for token in ("待办", "行动", "跟进", "负责", "DDL", "截止"))
+                or "todo" in lowered
+                or line.lstrip().startswith(("- [ ]", "* [ ]", "- [x]", "* [x]"))
+            )
+            if not looks_like_action:
+                continue
+            owner = "未指定"
+            if "：" in cleaned[:20] or ":" in cleaned[:20]:
+                sep = "：" if "：" in cleaned[:20] else ":"
+                head, rest = cleaned.split(sep, 1)
+                if 1 <= len(head) <= 12 and rest.strip():
+                    owner = head.strip()[:40]
+                    cleaned = rest.strip()
+            elif "负责" in cleaned:
+                parts = cleaned.split("负责", 1)
+                if len(parts) > 1 and parts[1].strip():
+                    owner = parts[1].strip().split()[0][:40]
+            items.append({"text": cleaned[:200], "owner": owner, "status": "open"})
         if not items:
             items.append(
                 {

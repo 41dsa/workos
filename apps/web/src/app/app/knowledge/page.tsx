@@ -13,21 +13,13 @@ import type {
   SearchHit,
 } from "@/lib/api/types-domain";
 import { hasPermission } from "@/lib/auth/permissions";
-import { extractDocxPlainText } from "@/lib/knowledge/extract-docx-text";
+import { extractTextFromUploadFile } from "@/lib/files/extract-upload-text";
 
 const TEXT_FILE_TYPES = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
 const DOCX_FILE_TYPES = [".docx"];
 const UPLOAD_FILE_TYPES = [...TEXT_FILE_TYPES, ...DOCX_FILE_TYPES];
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-async function extractTextFromUploadFile(file: File): Promise<string> {
-  const lower = file.name.toLowerCase();
-  if (DOCX_FILE_TYPES.some((ext) => lower.endsWith(ext))) {
-    return extractDocxPlainText(await file.arrayBuffer());
-  }
-  return (await file.text()).trim();
-}
 
 export default function KnowledgePage() {
   const { user, loading, refresh, permissionKeys } = useAuthSession();
