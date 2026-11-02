@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID
@@ -854,13 +855,44 @@ class TaskEngine:
             total_tickets = int(tickets.get("total_tickets") or 0)
             stalled = int(logistics.get("stalled_count") or 0)
             avg_stalled = logistics.get("avg_stalled_days")
-            summary = (
-                f"共 {total_orders} 笔订单，销售额 {total_amount} {currency}；"
+            query = self._task_user_query(context)
+            metrics_summary = (
+                f"企业内部运营快照：共 {total_orders} 笔订单，销售额 {total_amount} {currency}；"
                 f"热销：{top_product_text}；"
                 f"工单 {total_tickets} 张（待处理约 {open_tickets}）；"
                 f"物流滞留 {stalled} 票（平均滞留 {avg_stalled} 天）。"
             )
             recommendations: list[str] = []
+            scope_note = ""
+            looks_like_research = bool(
+                query
+                and re.search(
+                    r"竞品|市场研究|公开网|调研|web.?search|对比.*品牌|行业报告",
+                    query,
+                    flags=re.IGNORECASE,
+                )
+            )
+            looks_like_ops = bool(
+                query
+                and re.search(r"订单|销售|工单|物流|统计|汇总|运营|数据看板|滞留", query)
+            )
+            if looks_like_research:
+                scope_note = (
+                    f"您的提问「{query}」属于外部竞品/市场研究，数据分析 Agent "
+                    "只读企业内部订单/销售/工单/物流表，不会检索公开网页，"
+                    "因此结果与该主题无直接对应关系。请改用「研究 Agent」（web_search / Tavily）。\n\n"
+                )
+                recommendations.append(
+                    "请切换到研究 Agent，用同一提问重新发起（例如：冰丝短袖竞品分析）。"
+                )
+            elif query and not looks_like_ops:
+                scope_note = (
+                    f"针对提问「{query}」：本 Agent 不会按外部商品品类做竞品分析，"
+                    "以下仅为企业内部运营表聚合，可能与提问主题无关。\n\n"
+                )
+            elif query:
+                scope_note = f"针对提问「{query}」：\n\n"
+            summary = scope_note + metrics_summary
             if stalled > 0:
                 recommendations.append(f"优先处理 {stalled} 票滞留物流，降低客诉升级风险。")
             if open_tickets > 0:
@@ -874,6 +906,8 @@ class TaskEngine:
                 "status": "completed",
                 "answer": summary,
                 "summary": summary,
+                "scope_mismatch": looks_like_research or (bool(query) and not looks_like_ops),
+                "query": query or None,
                 "metrics": {
                     "orders": {
                         "total_orders": total_orders,

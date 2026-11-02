@@ -87,7 +87,10 @@ export default function CopilotPage() {
       const isKnowledge = /售后政策|知识库|是什么/.test(prompt);
       const isCs = /投诉|客诉|滞留|运单|工单|CUS\d+|SO20/.test(prompt);
       const isData = /统计|销售额|订单量|数据分析|汇总/.test(prompt);
-      const isResearch = /竞品|市场研究|调研|对比.*市场|web.?search/i.test(prompt);
+      // 竞品/调研优先于「数据分析」，避免「冰丝短袖竞品分析」误走内部订单统计
+      const isResearch = /竞品|市场研究|调研|对比.*市场|web.?search|品类分析|品牌对比/i.test(
+        prompt,
+      );
       const isContent = /文案|种草|公众号|小红书|内容运营|写一篇/.test(prompt);
       const isMeeting = /会议|纪要|周会|行动项|待办/.test(prompt);
       const resolvedAgent =
@@ -106,6 +109,9 @@ export default function CopilotPage() {
                       ? item.code === "data-agent"
                       : item.code === selected?.code,
         ) ?? selected;
+      if (resolvedAgent && selected && resolvedAgent.id !== selected.id) {
+        setStatus(`已按提问改派：${resolvedAgent.name || resolvedAgent.code}`);
+      }
 
       const contextData = await apiClient.post<ContextBuild>("/context/build", {
         query: prompt,
