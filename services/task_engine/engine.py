@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import copy
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID
 
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from adapters.enterprise.mock_tools import execute_mock_tool
 from adapters.runtime.dify import extract_reply_from_outputs
@@ -13,6 +15,7 @@ from domain.agent.result_protocol import build_agent_run_result, extract_sources
 from domain.task.entities import TERMINAL_STATUSES, Task, TaskStatus
 from infrastructure.db.models.agent import AgentModel, AgentVersionModel
 from infrastructure.db.models.runtime import RuntimeModel, RuntimeResourceModel
+from infrastructure.db.models.task import TaskExecutionModel
 from infrastructure.db.repositories.task_repository import TaskRepository
 from services.approval_service.service import ApprovalService
 from services.observability_service.service import ObservabilityService
@@ -27,6 +30,21 @@ class TaskEngine:
         self._policy = PolicyService(session)
         self._approvals = ApprovalService(session)
         self._observability = ObservabilityService(session)
+
+    @staticmethod
+    def _persist_execution_json(
+        execution: TaskExecutionModel,
+        *,
+        plan: dict | None = None,
+        context: dict | None = None,
+    ) -> None:
+        """JSONB in-place mutation is not detected by SQLAlchemy — copy + flag_modified."""
+        if plan is not None:
+            execution.plan = copy.deepcopy(plan)
+            flag_modified(execution, "plan")
+        if context is not None:
+            execution.context = copy.deepcopy(context)
+            flag_modified(execution, "context")
 
     def create_task(
         self,
@@ -151,7 +169,7 @@ class TaskEngine:
         context["approval_granted"] = True
         if modified_action is not None:
             context["modified_action"] = modified_action
-        execution.context = context
+        self._persist_execution_json(execution, context=context)
         model.status = TaskStatus.RUNNING
         self._session.flush()
         return self._run_execution(task_id=task_id, execution_id=execution.id, resume=True)
@@ -257,7 +275,7 @@ class TaskEngine:
 
                 step["status"] = "running"
                 model.current_step = step.get("title") or step.get("id")
-                execution.plan = plan
+                self._persist_execution_json(execution, plan=plan)
                 self._session.flush()
 
                 risk_level = step.get("riskLevel") or "R1"
@@ -272,8 +290,7 @@ class TaskEngine:
                     model.risk_level = risk.risk_level.value
                     model.current_step = step.get("title") or step.get("id")
                     execution.status = TaskStatus.WAITING_APPROVAL
-                    execution.plan = plan
-                    execution.context = context
+                    self._persist_execution_json(execution, plan=plan, context=context)
                     task_input = model.input if isinstance(model.input, dict) else {}
                     draft_reply = next(
                         (
@@ -355,13 +372,11 @@ class TaskEngine:
                 step["status"] = "completed"
                 step["output"] = output
                 context[step["id"]] = output
-                execution.plan = plan
-                execution.context = context
+                self._persist_execution_json(execution, plan=plan, context=context)
                 self._session.flush()
 
             if model.status == TaskStatus.PAUSED:
-                execution.plan = plan
-                execution.context = context
+                self._persist_execution_json(execution, plan=plan, context=context)
                 self._session.commit()
                 self._safe_rebuild_trace(task_id)
                 return self.get_task(task_id)
@@ -380,7 +395,7 @@ class TaskEngine:
             execution.result = model.output
             execution.completed_at = datetime.now(UTC)
             plan["status"] = "completed"
-            execution.plan = plan
+            self._persist_execution_json(execution, plan=plan, context=context)
             self._session.commit()
             self._safe_rebuild_trace(task_id)
             return self.get_task(task_id)
@@ -539,7 +554,13 @@ class TaskEngine:
                 "sources": sources,
                 "provider": rag.get("provider"),
                 "fallback": rag.get("fallback"),
-                "recommendation": "已生成带来源的回答",
+                "synthesized": rag.get("synthesized"),
+                "llm_error": rag.get("llm_error"),
+                "recommendation": (
+                    "已由 DeepSeek 基于检索结果整理回答"
+                    if rag.get("synthesized")
+                    else "已生成带来源的回答"
+                ),
             }
 
         if agent_code == "content-agent" or "润色成稿" in title:
@@ -816,7 +837,19 @@ class TaskEngine:
                 ),
                 {},
             )
-            summary = str(skill_out.get("summary") or skill_out.get("answer") or "知识问答已完成")
+            rag_out = next(
+                (
+                    value
+                    for value in context.values()
+                    if isinstance(value, dict) and value.get("kind") == "runtime_rag"
+                ),
+                {},
+            )
+            answer = skill_out.get("answer") or rag_out.get("reply")
+            sources = list(skill_out.get("sources") or rag_out.get("sources") or [])
+            summary = str(
+                skill_out.get("summary") or answer or "知识问答已完成"
+            )
             return build_agent_run_result(
                 run_id=str(execution_id),
                 agent_id=str(agent.id) if agent else None,
@@ -824,13 +857,19 @@ class TaskEngine:
                 status="COMPLETED",
                 summary=summary,
                 result={
-                    "answer": skill_out.get("answer"),
-                    "provider": skill_out.get("provider"),
-                    "fallback": skill_out.get("fallback"),
+                    "answer": answer,
+                    "provider": skill_out.get("provider") or rag_out.get("provider"),
+                    "fallback": skill_out.get("fallback")
+                    if skill_out.get("fallback") is not None
+                    else rag_out.get("fallback"),
+                    "synthesized": skill_out.get("synthesized")
+                    if skill_out.get("synthesized") is not None
+                    else rag_out.get("synthesized"),
+                    "llm_error": skill_out.get("llm_error") or rag_out.get("llm_error"),
                 },
                 actions=[],
                 need_human=False,
-                sources=list(skill_out.get("sources") or []),
+                sources=sources,
                 error=None,
                 extra={
                     "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
@@ -1511,24 +1550,51 @@ class TaskEngine:
             }
             for hit in hits[:5]
         ]
-        reply = sources[0]["excerpt"] if sources else None
+        synthesized = self._synthesize_knowledge_reply(
+            query=query,
+            sources=sources,
+            context=context,
+            agent_code=agent_code,
+        )
+        if synthesized and synthesized.get("reply"):
+            reply = str(synthesized["reply"]).strip()
+            provider = "workos-knowledge+deepseek"
+            llm_meta = {
+                "llm_provider": synthesized.get("provider"),
+                "llm_runtime_id": synthesized.get("runtime_id"),
+                "llm_error": None,
+            }
+        else:
+            reply = sources[0]["excerpt"] if sources else None
+            provider = "workos-knowledge"
+            llm_meta = {
+                "llm_provider": None,
+                "llm_runtime_id": None,
+                "llm_error": (synthesized or {}).get("error"),
+            }
         duration_ms = int((perf_counter() - timer) * 1000)
         payload = {
             "kind": "runtime_rag",
             "status": "success" if reply else "empty",
-            "provider": "workos-knowledge",
+            "provider": provider,
             "query": query,
             "reply": reply,
             "sources": sources,
             "fallback": True,
+            "synthesized": bool(synthesized and synthesized.get("reply")),
             "hits": hits,
             "duration_ms": duration_ms,
+            **llm_meta,
         }
         self._repo.add_tool_call(
             task_id=task_id,
             execution_id=execution_id,
             step_id=step.get("id"),
-            tool_code="runtime.knowledge_fallback",
+            tool_code=(
+                "runtime.knowledge_fallback_llm"
+                if payload.get("synthesized")
+                else "runtime.knowledge_fallback"
+            ),
             status="success" if reply else "error",
             input_data={"query": query},
             output=payload,
@@ -1537,6 +1603,105 @@ class TaskEngine:
             completed_at=datetime.now(UTC),
         )
         return payload
+
+    def _resolve_deepseek_runtime_id(self, preferred_runtime_id: UUID | None = None) -> UUID | None:
+        from infrastructure.config.settings import get_settings
+        from sqlalchemy import select
+
+        settings = get_settings()
+        has_env_key = bool(settings.deepseek_api_key.strip())
+
+        if preferred_runtime_id is not None:
+            model = self._session.get(RuntimeModel, preferred_runtime_id)
+            if model is not None and model.provider == "deepseek":
+                auth = model.auth_config or {}
+                if (auth.get("api_key") or auth.get("token") or has_env_key):
+                    return model.id
+
+        rows = list(
+            self._session.scalars(
+                select(RuntimeModel).where(
+                    RuntimeModel.provider == "deepseek",
+                    RuntimeModel.status == "active",
+                )
+            ).all()
+        )
+        for model in rows:
+            auth = model.auth_config or {}
+            if auth.get("api_key") or auth.get("token") or has_env_key:
+                return model.id
+        return None
+
+    def _synthesize_knowledge_reply(
+        self,
+        *,
+        query: str,
+        sources: list[dict],
+        context: dict,
+        agent_code: str | None,
+    ) -> dict | None:
+        """Use DeepSeek to turn retrieval hits into a readable answer."""
+        if not sources:
+            return None
+        runtime_id = self._resolve_deepseek_runtime_id()
+        if runtime_id is None:
+            return {"error": {"code": "DEEPSEEK_UNAVAILABLE", "message": "未找到可用的 DeepSeek Runtime"}}
+
+        evidence_lines: list[str] = []
+        for index, source in enumerate(sources[:5], start=1):
+            evidence_lines.append(
+                f"[{index}] 文档={source.get('document_name') or '未知'} "
+                f"相关度={source.get('score')} "
+                f"摘录={source.get('excerpt') or ''}"
+            )
+        prompt = (
+            f"用户问题：{query}\n\n"
+            "知识摘录：\n"
+            + "\n".join(evidence_lines)
+            + "\n\n请基于以上摘录回答用户问题。"
+        )
+        try:
+            from services.runtime_gateway.gateway import RuntimeGateway
+
+            result = RuntimeGateway(self._session).execute_sync(
+                runtime_id,
+                input_data={
+                    "inputs": {
+                        "query": query,
+                        "user_message": query,
+                        "draft_prompt": prompt,
+                    },
+                    "query": query,
+                    "text": prompt,
+                    "user": str(
+                        context.get("user_id")
+                        or (context.get("user") or {}).get("id")
+                        or "workos"
+                    ),
+                },
+                context={
+                    "agent_code": agent_code,
+                    "step_type": "runtime_rag",
+                    "user_id": str(context.get("user_id") or "workos"),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - synthesis must not break retrieval fallback
+            return {"error": {"code": "SYNTHESIS_FAILED", "message": str(exc)}}
+
+        output = result.output if isinstance(result.output, dict) else {}
+        reply = str(output.get("reply") or "").strip()
+        if result.status != "success" or not reply:
+            return {
+                "error": result.error
+                or {"code": "EMPTY_REPLY", "message": "DeepSeek 未返回整理结果"},
+                "runtime_id": str(runtime_id),
+                "provider": result.provider,
+            }
+        return {
+            "reply": reply,
+            "provider": result.provider or "deepseek",
+            "runtime_id": str(runtime_id),
+        }
 
     def _require_task_model(self, task_id: UUID):
         model = self._repo.get_task_model(task_id)

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -15,6 +15,7 @@ import {
   formatApprovalActionTitle,
   formatApprovalGateSummary,
 } from "@/lib/execution/approval-summary";
+import { formatTaskResult } from "@/lib/execution/summarize-output";
 
 type Approval = {
   id: string;
@@ -37,9 +38,11 @@ export default function TaskDetailPage() {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [metrics, setMetrics] = useState<ObservabilityMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [timelineMode, setTimelineMode] = useState<"business" | "debug">("business");
   const { timeline, status, connected, setTimeline, setStatus } = useTaskEvents(taskId, Boolean(user));
+  const refreshedForStatus = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     const [taskData, timelineData, approvals, traces, metricsData] = await Promise.all([
@@ -78,14 +81,34 @@ export default function TaskDetailPage() {
     };
   }, [user, load]);
 
+  // SSE 只推状态/时间线；终态时补拉一次任务以拿到 tasks.output。
+  useEffect(() => {
+    if (!user || !status) return;
+    if (status !== "COMPLETED" && status !== "FAILED" && status !== "CANCELLED") return;
+    if (refreshedForStatus.current === status) return;
+    refreshedForStatus.current = status;
+    void load().catch(() => undefined);
+  }, [user, status, load]);
+
   async function runAction(action: "pause" | "resume" | "retry" | "cancel") {
     setBusy(true);
     try {
-      await apiClient.post(`/tasks/${taskId}/${action}`);
+      if (action === "retry") {
+        refreshedForStatus.current = null;
+        setStatus("RETRYING");
+        setMessage("正在重试执行…");
+      }
+      const updated = await apiClient.post<Task>(`/tasks/${taskId}/${action}`);
+      setTask(updated);
+      setStatus(updated.status);
       await load();
       setError(null);
+      if (action === "retry") {
+        setMessage(`已重新执行（状态：${updated.status}）`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "操作失败");
+      setMessage(null);
     } finally {
       setBusy(false);
     }
@@ -124,10 +147,12 @@ export default function TaskDetailPage() {
     displayStatus === "FAILED" ||
     displayStatus === "CANCELLED" ||
     displayStatus === "COMPLETED";
+  const taskResult = formatTaskResult(task?.output ?? null);
 
   return (
     <div className="space-y-6">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {message ? <p className="text-sm text-muted">{message}</p> : null}
       {task ? (
         <>
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -153,6 +178,49 @@ export default function TaskDetailPage() {
             </div>
             <StatusBadge status={displayStatus} />
           </div>
+
+          {taskResult ? (
+            <section className="border border-line bg-panel p-4">
+              <h2 className="font-medium text-ink">执行结果</h2>
+              {taskResult.providerNote ? (
+                <p className="mt-1 text-xs text-muted">{taskResult.providerNote}</p>
+              ) : null}
+              <p className="mt-2 whitespace-pre-wrap text-sm text-ink">
+                {taskResult.answer || taskResult.summary}
+              </p>
+              {taskResult.metricsLines.length ? (
+                <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+                  {taskResult.metricsLines.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              ) : null}
+              {taskResult.recommendations.length ? (
+                <ul className="mt-3 space-y-1 text-xs text-muted">
+                  {taskResult.recommendations.map((item) => (
+                    <li key={item}>· {item}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {taskResult.sources.length ? (
+                <div className="mt-3">
+                  <div className="text-xs font-medium text-muted">来源</div>
+                  <ul className="mt-1 space-y-1 text-xs text-muted">
+                    {taskResult.sources.map((source, index) => (
+                      <li key={`${source.title}-${index}`}>
+                        <span className="text-ink">{source.title}</span>
+                        {source.detail ? ` — ${source.detail}` : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+          ) : displayStatus === "COMPLETED" ? (
+            <section className="border border-line bg-panel p-4 text-sm text-muted">
+              任务已完成，但尚未写入可展示的执行结果。可展开下方时间线查看步骤明细。
+            </section>
+          ) : null}
 
           {(task.status === "WAITING_APPROVAL" || displayStatus === "WAITING_APPROVAL") && approval ? (
             <div className="border border-line bg-panel p-4">

@@ -75,7 +75,9 @@ export default function AgentsPage() {
                     <div className="mt-2 text-xs text-primary">运营统计 · 订单/销售/工单/物流</div>
                   ) : null}
                   {agent.code === "knowledge-agent" ? (
-                    <div className="mt-2 text-xs text-primary">企业知识 · Dify RAG</div>
+                    <div className="mt-2 text-xs text-primary">
+                      企业知识 · Dify RAG / 失败时本地检索 + DeepSeek 整理
+                    </div>
                   ) : null}
                   {agent.code === "research-agent" ? (
                     <div className="mt-2 text-xs text-primary">竞品研究 · web_search</div>

@@ -77,7 +77,8 @@ const DEFAULT_TEST_INPUTS = `{
 
 const PROVIDER_HINT: Record<string, string> = {
   dify: "例如 http://你的主机/v1/workflows/run",
-  deepseek: "https://api.deepseek.com（密钥可写 .env 的 DEEPSEEK_API_KEY）",
+  deepseek:
+    "https://api.deepseek.com（Responses API：POST /responses；密钥可写 .env 的 DEEPSEEK_API_KEY）",
   coze: "填写你的 Coze API 地址",
   n8n: "填写你的 n8n 地址",
   langgraph: "填写你的 LangGraph 地址",

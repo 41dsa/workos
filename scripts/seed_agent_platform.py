@@ -358,7 +358,13 @@ def seed() -> None:
                 "deepseek",
                 "https://api.deepseek.com",
                 ["chat", "draft", "llm"],
-                {"model": "deepseek-flash", "temperature": 0.3},
+                {
+                    "model": "deepseek-flash",
+                    "api_path": "/responses",
+                    "max_output_tokens": 2048,
+                    "reasoning_effort": "none",
+                    "temperature": 0.3,
+                },
             ),
         ]:
             existing_runtime = session.get(RuntimeModel, runtime_id)
@@ -385,10 +391,16 @@ def seed() -> None:
                 )
             elif provider == "deepseek":
                 # 保持可配置的 model；缺省或旧默认 deepseek-chat → deepseek-flash
+                # 统一切到 Responses API（/responses）
                 merged_config = dict(existing_runtime.config or {})
                 current_model = str(merged_config.get("model") or "").strip()
                 if not current_model or current_model == "deepseek-chat":
                     merged_config["model"] = "deepseek-flash"
+                merged_config["api_path"] = "/responses"
+                if "max_output_tokens" not in merged_config:
+                    merged_config["max_output_tokens"] = 2048
+                if "reasoning_effort" not in merged_config:
+                    merged_config["reasoning_effort"] = "none"
                 if "temperature" not in merged_config:
                     merged_config["temperature"] = 0.3
                 existing_runtime.config = merged_config

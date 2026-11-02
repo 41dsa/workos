@@ -149,10 +149,12 @@ export function summarizeExecutionOutput(input: {
   if (typeof output.answer === "string") {
     lines.push(output.answer);
     const sources = Array.isArray(output.sources) ? output.sources : [];
-    for (const source of sources.slice(0, 3)) {
+    for (const [index, source] of sources.slice(0, 3).entries()) {
       const row = asDict(source);
       if (!row) continue;
-      lines.push(`来源：${String(row.document_name || "文档")}`);
+      const name = String(row.document_name || "文档");
+      const score = row.score != null ? ` · 相关度 ${String(row.score)}` : "";
+      lines.push(`来源 ${index + 1}：${name}${score}`);
     }
     return { summary: output.answer.slice(0, 120), lines };
   }
@@ -188,4 +190,119 @@ export function summarizeExecutionOutput(input: {
   }
 
   return null;
+}
+
+export type TaskResultView = {
+  summary: string;
+  answer?: string;
+  sources: Array<{ title: string; detail?: string }>;
+  recommendations: string[];
+  metricsLines: string[];
+  providerNote?: string;
+};
+
+/** Normalize tasks.output (unified agent protocol) for task detail UI. */
+export function formatTaskResult(output: Record<string, unknown> | null | undefined): TaskResultView | null {
+  if (!output || !Object.keys(output).length) return null;
+
+  const result = asDict(output.result) || {};
+  const summary =
+    (typeof output.summary === "string" && output.summary.trim()) ||
+    (typeof result.answer === "string" && result.answer.trim()) ||
+    (typeof output.answer === "string" && output.answer.trim()) ||
+    "";
+  const answer =
+    (typeof result.answer === "string" && result.answer.trim()) ||
+    (typeof output.answer === "string" && output.answer.trim()) ||
+    summary ||
+    undefined;
+
+  const sourcesRaw = Array.isArray(output.sources)
+    ? output.sources
+    : Array.isArray(result.sources)
+      ? result.sources
+      : [];
+  const sources = sourcesRaw
+    .map((item) => {
+      const row = asDict(item);
+      if (!row) {
+        return typeof item === "string" && item.trim()
+          ? { title: item.trim() }
+          : null;
+      }
+      const title = String(
+        row.document_name || row.title || row.name || row.space_name || "来源",
+      );
+      const detailParts = [
+        row.excerpt ? String(row.excerpt) : "",
+        row.score != null ? `相关度 ${String(row.score)}` : "",
+        row.provider ? String(row.provider) : "",
+      ].filter(Boolean);
+      return { title, detail: detailParts.join(" · ") || undefined };
+    })
+    .filter((item): item is { title: string; detail?: string } => item != null);
+
+  const recommendationsRaw = Array.isArray(output.recommendations)
+    ? output.recommendations
+    : Array.isArray(result.recommendations)
+      ? result.recommendations
+      : [];
+  const recommendations = recommendationsRaw
+    .map((item) => {
+      if (typeof item === "string") return item;
+      const row = asDict(item);
+      return row ? String(row.text || row.title || JSON.stringify(row)) : "";
+    })
+    .filter(Boolean);
+
+  const metrics = asDict(result.metrics) || asDict(output.metrics);
+  const metricsLines: string[] = [];
+  if (metrics) {
+    const orders = asDict(metrics.orders);
+    const sales = asDict(metrics.sales);
+    const tickets = asDict(metrics.tickets);
+    const logistics = asDict(metrics.logistics);
+    if (orders?.total_orders != null) metricsLines.push(`订单 ${String(orders.total_orders)}`);
+    if (sales?.total_amount != null) {
+      metricsLines.push(
+        `销售 ${String(sales.total_amount)} ${String(sales.currency || "CNY")}`,
+      );
+    }
+    if (tickets?.open_like != null) metricsLines.push(`待处理工单 ${String(tickets.open_like)}`);
+    if (logistics?.stalled_count != null) {
+      metricsLines.push(`物流滞留 ${String(logistics.stalled_count)}`);
+    }
+  }
+
+  if (!summary && !answer && !sources.length && !recommendations.length && !metricsLines.length) {
+    return null;
+  }
+
+  const provider = String(result.provider || output.provider || "");
+  const synthesized = Boolean(result.synthesized ?? output.synthesized);
+  const fallback = Boolean(result.fallback ?? output.fallback);
+  const llmError = asDict(result.llm_error) || asDict(output.llm_error);
+  let providerNote: string | undefined;
+  if (synthesized || provider.includes("deepseek")) {
+    providerNote = "回答已经过 DeepSeek 基于检索结果整理";
+  } else if (llmError) {
+    const detail =
+      String(llmError.message || "") ||
+      (llmError.status_code != null ? `HTTP ${String(llmError.status_code)}` : "") ||
+      String(llmError.code || "整理失败");
+    providerNote = `当前为检索摘录直出（DeepSeek 整理失败：${detail}）。请检查 DEEPSEEK_API_KEY 后重试。`;
+  } else if (fallback || provider.includes("workos-knowledge")) {
+    providerNote = "当前为检索摘录直出（未调用 LLM 整理）";
+  } else if (provider) {
+    providerNote = `生成来源：${provider}`;
+  }
+
+  return {
+    summary: summary || answer || "任务已产出结果",
+    answer: answer && answer !== summary ? answer : answer || summary || undefined,
+    sources,
+    recommendations,
+    metricsLines,
+    providerNote,
+  };
 }

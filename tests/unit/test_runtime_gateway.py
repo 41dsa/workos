@@ -141,24 +141,38 @@ async def test_dify_workflow_execute_payload() -> None:
 
 
 @pytest.mark.asyncio
-async def test_deepseek_execute_chat_completions() -> None:
+async def test_deepseek_execute_responses_api() -> None:
     adapter = DeepSeekRuntimeAdapter()
     config = RuntimeConfig(
         runtime_id=str(uuid4()),
         provider="deepseek",
         endpoint="https://api.deepseek.com",
         auth_config={"api_key": "sk-test-deepseek"},
-        extra={"model": "deepseek-flash", "temperature": 0.2},
+        extra={
+            "model": "deepseek-flash",
+            "temperature": 0.2,
+            "max_output_tokens": 512,
+            "reasoning_effort": "none",
+        },
     )
     reply_text = "您好，订单已发出。"
     payload = {
-        "id": "chatcmpl_1",
-        "choices": [{"message": {"content": reply_text}}],
-        "usage": {"total_tokens": 42},
+        "id": "resp_1",
+        "object": "response",
+        "status": "completed",
+        "output_text": reply_text,
+        "output": [
+            {
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": reply_text}],
+            }
+        ],
+        "usage": {"input_tokens": 10, "output_tokens": 8, "total_tokens": 18},
     }
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.content = b'{"id":"chatcmpl_1"}'
+    mock_response.content = b'{"id":"resp_1"}'
     mock_response.json.return_value = payload
     mock_client = AsyncMock()
     mock_client.__aenter__.return_value = mock_client
@@ -179,14 +193,17 @@ async def test_deepseek_execute_chat_completions() -> None:
     assert result.provider == "deepseek"
     assert result.output["reply"] == reply_text
     assert result.output["model"] == "deepseek-flash"
-    assert result.provider_ref["id"] == "chatcmpl_1"
+    assert result.output["api"] == "responses"
+    assert result.provider_ref["id"] == "resp_1"
     call_kwargs = mock_client.post.await_args
-    assert call_kwargs.args[0] == "https://api.deepseek.com/chat/completions"
+    assert call_kwargs.args[0] == "https://api.deepseek.com/responses"
     body = call_kwargs.kwargs["json"]
     assert body["model"] == "deepseek-flash"
     assert body["stream"] is False
-    assert body["messages"][0]["role"] == "system"
-    assert body["messages"][1]["content"] == "根据物流状态起草回复"
+    assert body["input"] == "根据物流状态起草回复"
+    assert "客服助手" in body["instructions"]
+    assert body["max_output_tokens"] == 512
+    assert body["reasoning"] == {"effort": "none"}
     assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer sk-test-deepseek"
 
 
@@ -205,7 +222,9 @@ async def test_deepseek_default_model_is_flash() -> None:
     mock_response.content = b'{"id":"x"}'
     mock_response.json.return_value = {
         "id": "x",
-        "choices": [{"message": {"content": "ok"}}],
+        "status": "completed",
+        "output_text": "ok",
+        "output": [],
         "usage": {},
     }
     mock_client = AsyncMock()
@@ -217,7 +236,11 @@ async def test_deepseek_default_model_is_flash() -> None:
         result = await adapter.execute(config, {"query": "hi"}, {})
 
     assert result.status == "success"
-    assert mock_client.post.await_args.kwargs["json"]["model"] == "deepseek-flash"
+    body = mock_client.post.await_args.kwargs["json"]
+    assert mock_client.post.await_args.args[0] == "https://api.deepseek.com/responses"
+    assert body["model"] == "deepseek-flash"
+    assert body["reasoning"] == {"effort": "none"}
+    assert body["max_output_tokens"] == 2048
     assert result.output["model"] == "deepseek-flash"
 
 

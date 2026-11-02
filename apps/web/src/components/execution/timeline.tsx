@@ -60,8 +60,8 @@ function EventBody({
           <div>{summarized.summary}</div>
           {summarized.lines.length > 1 ? (
             <ul className="mt-1 space-y-0.5 text-xs text-muted">
-              {summarized.lines.slice(1).map((line) => (
-                <li key={line}>{line}</li>
+              {summarized.lines.slice(1).map((line, index) => (
+                <li key={`${index}-${line.slice(0, 48)}`}>{line}</li>
               ))}
             </ul>
           ) : null}

@@ -10,16 +10,32 @@ from adapters.runtime.protocol import RuntimeConfig, RuntimeResult
 
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-flash"
+DEFAULT_API_PATH = "/responses"
+DEFAULT_MAX_OUTPUT_TOKENS = 2048
+DEFAULT_REASONING_EFFORT = "none"
 
 
 class DeepSeekRuntimeAdapter:
-    """OpenAI-compatible Chat Completions for DeepSeek (real LLM)."""
+    """DeepSeek Responses API (`POST /responses`) for real LLM calls."""
 
     provider = "deepseek"
 
     def _base_url(self, runtime_config: RuntimeConfig) -> str:
         endpoint = (runtime_config.endpoint or "").strip().rstrip("/")
+        # Allow endpoint to already include /responses
+        if endpoint.endswith("/responses"):
+            return endpoint[: -len("/responses")]
         return endpoint or DEFAULT_BASE_URL
+
+    def _api_path(self, runtime_config: RuntimeConfig) -> str:
+        path = str(
+            runtime_config.extra.get("api_path")
+            or runtime_config.extra.get("path")
+            or DEFAULT_API_PATH
+        ).strip()
+        if not path.startswith("/"):
+            path = f"/{path}"
+        return path
 
     def _api_key(self, runtime_config: RuntimeConfig) -> str:
         return str(
@@ -35,6 +51,26 @@ class DeepSeekRuntimeAdapter:
             or DEFAULT_MODEL
         ).strip() or DEFAULT_MODEL
 
+    def _max_output_tokens(self, runtime_config: RuntimeConfig) -> int:
+        raw = runtime_config.extra.get("max_output_tokens")
+        try:
+            value = int(raw) if raw is not None else DEFAULT_MAX_OUTPUT_TOKENS
+        except (TypeError, ValueError):
+            value = DEFAULT_MAX_OUTPUT_TOKENS
+        return max(16, value)
+
+    def _reasoning_effort(self, runtime_config: RuntimeConfig) -> str:
+        reasoning = runtime_config.extra.get("reasoning")
+        nested_effort = (
+            reasoning.get("effort") if isinstance(reasoning, dict) else None
+        )
+        effort = str(
+            runtime_config.extra.get("reasoning_effort")
+            or nested_effort
+            or DEFAULT_REASONING_EFFORT
+        ).strip()
+        return effort or DEFAULT_REASONING_EFFORT
+
     def _headers(self, runtime_config: RuntimeConfig) -> dict[str, str]:
         headers = {"Accept": "application/json", "Content-Type": "application/json"}
         api_key = self._api_key(runtime_config)
@@ -42,11 +78,11 @@ class DeepSeekRuntimeAdapter:
             headers["Authorization"] = f"Bearer {api_key}"
         return headers
 
-    def _build_messages(
+    def _build_instructions_and_input(
         self,
         input_data: dict[str, Any],
         context: dict[str, Any],
-    ) -> list[dict[str, str]]:
+    ) -> tuple[str, str]:
         inputs = input_data.get("inputs") if isinstance(input_data.get("inputs"), dict) else {}
         prompt = str(
             inputs.get("draft_prompt")
@@ -57,19 +93,54 @@ class DeepSeekRuntimeAdapter:
             or ""
         ).strip()
         runtime_system = context.get("system_prompt") or inputs.get("system_prompt")
-        system = str(
-            runtime_system
-            or (
+        step_type = str(context.get("step_type") or "")
+        if runtime_system:
+            instructions = str(runtime_system)
+        elif step_type == "runtime_rag":
+            instructions = (
+                "你是企业知识助手。仅依据用户问题与给定的知识摘录作答；"
+                "归纳成简洁通顺的中文回答，可分点；不要编造摘录中没有的事实；"
+                "若摘录不足请明确说明；不要输出 markdown 代码围栏。"
+            )
+        else:
+            instructions = (
                 "你是企业客服助手。根据给定的客户、订单、物流与工单信息起草正式、礼貌的客户回复；"
                 "不要编造未提供的事实；输出纯回复正文，不要标题或 markdown 围栏。"
             )
-        )
-        messages: list[dict[str, str]] = [{"role": "system", "content": system}]
-        if prompt:
-            messages.append({"role": "user", "content": prompt})
-        else:
-            messages.append({"role": "user", "content": "请起草一段简短的客服回复。"})
-        return messages
+        user_input = prompt or "请起草一段简短的客服回复。"
+        return instructions, user_input
+
+    @staticmethod
+    def _extract_reply(data: dict[str, Any]) -> str:
+        # Convenience field used by OpenAI / DeepSeek SDKs.
+        output_text = data.get("output_text")
+        if isinstance(output_text, str) and output_text.strip():
+            return output_text.strip()
+
+        output_items = data.get("output")
+        if not isinstance(output_items, list):
+            return ""
+
+        chunks: list[str] = []
+        for item in output_items:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") and item.get("type") != "message":
+                continue
+            content = item.get("content")
+            if isinstance(content, str) and content.strip():
+                chunks.append(content.strip())
+                continue
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") in {None, "output_text", "text"}:
+                    text = part.get("text") or part.get("content")
+                    if isinstance(text, str) and text.strip():
+                        chunks.append(text.strip())
+        return "\n".join(chunks).strip()
 
     async def health_check(self, runtime_config: RuntimeConfig) -> dict[str, Any]:
         api_key = self._api_key(runtime_config)
@@ -81,18 +152,30 @@ class DeepSeekRuntimeAdapter:
                 "endpoint": base,
                 "message": "未配置 DeepSeek API Key（DEEPSEEK_API_KEY 或运行时凭证）",
             }
-        url = f"{base}/models"
+        # Lightweight auth probe against Responses API (same path as execute).
+        url = f"{base}{self._api_path(runtime_config)}"
+        probe = {
+            "model": self._model(runtime_config),
+            "input": "ping",
+            "max_output_tokens": 16,
+            "reasoning": {"effort": "none"},
+            "stream": False,
+        }
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.get(url, headers=self._headers(runtime_config))
-            healthy = response.status_code < 500
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.post(
+                    url,
+                    headers=self._headers(runtime_config),
+                    json=probe,
+                )
+            healthy = response.status_code < 400
             return {
-                "healthy": healthy and response.status_code < 400,
+                "healthy": healthy,
                 "provider": self.provider,
                 "status_code": response.status_code,
                 "endpoint": base,
                 "request_url": url,
-                "message": None if response.status_code < 400 else response.text[:300],
+                "message": None if healthy else response.text[:300],
             }
         except Exception as exc:  # noqa: BLE001
             return {
@@ -121,14 +204,23 @@ class DeepSeekRuntimeAdapter:
                 },
             )
 
-        url = f"{base}/chat/completions"
-        messages = self._build_messages(input_data, context)
-        payload = {
+        url = f"{base}{self._api_path(runtime_config)}"
+        instructions, user_input = self._build_instructions_and_input(input_data, context)
+        payload: dict[str, Any] = {
             "model": model,
-            "messages": messages,
+            "instructions": instructions,
+            "input": user_input,
+            "max_output_tokens": self._max_output_tokens(runtime_config),
+            "reasoning": {"effort": self._reasoning_effort(runtime_config)},
             "stream": False,
-            "temperature": float(runtime_config.extra.get("temperature") or 0.3),
         }
+        temperature = runtime_config.extra.get("temperature")
+        if temperature is not None:
+            try:
+                payload["temperature"] = float(temperature)
+            except (TypeError, ValueError):
+                pass
+
         started = perf_counter()
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
@@ -151,32 +243,43 @@ class DeepSeekRuntimeAdapter:
                     raw={"status_code": response.status_code},
                 )
             data = response.json() if response.content else {}
-            choices = data.get("choices") if isinstance(data, dict) else None
-            reply = ""
-            if isinstance(choices, list) and choices:
-                message = choices[0].get("message") if isinstance(choices[0], dict) else None
-                if isinstance(message, dict):
-                    reply = str(message.get("content") or "").strip()
-            usage = data.get("usage") if isinstance(data, dict) else None
+            if not isinstance(data, dict):
+                data = {}
+            reply = self._extract_reply(data)
+            usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+            status = data.get("status")
+            ok = bool(reply) and status in {None, "completed"}
             return RuntimeResult(
-                status="success" if reply else "error",
+                status="success" if ok else "error",
                 provider=self.provider,
                 duration_ms=duration_ms,
                 output={
                     "reply": reply,
                     "model": model,
-                    "usage": usage if isinstance(usage, dict) else {},
+                    "usage": usage,
                     "provider": self.provider,
+                    "api": "responses",
+                    "response_status": status,
                 },
                 error=(
                     None
-                    if reply
-                    else {"code": "EMPTY_REPLY", "message": "DeepSeek 未返回正文"}
+                    if ok
+                    else {
+                        "code": "EMPTY_REPLY",
+                        "message": data.get("error")
+                        if isinstance(data.get("error"), str)
+                        else (
+                            (data.get("error") or {}).get("message")
+                            if isinstance(data.get("error"), dict)
+                            else "DeepSeek Responses 未返回正文"
+                        ),
+                    }
                 ),
-                raw=data if isinstance(data, dict) else {},
+                raw=data,
                 provider_ref={
                     "model": model,
-                    "id": data.get("id") if isinstance(data, dict) else None,
+                    "id": data.get("id"),
+                    "api": "responses",
                 },
             )
         except Exception as exc:  # noqa: BLE001

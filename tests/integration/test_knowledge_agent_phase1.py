@@ -99,4 +99,8 @@ def test_knowledge_agent_task_fallback_and_protocol(
         for item in timeline.json()["data"]
         if item.get("kind") == "tool_call"
     }
-    assert tool_codes & {"runtime.dify_rag", "runtime.knowledge_fallback"}
+    assert tool_codes & {
+        "runtime.dify_rag",
+        "runtime.knowledge_fallback",
+        "runtime.knowledge_fallback_llm",
+    }
