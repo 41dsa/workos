@@ -14,33 +14,6 @@ from infrastructure.db.models.approval import ApprovalModel
 from infrastructure.db.models.observability import TraceModel, TraceSpanModel
 from infrastructure.db.models.task import TaskExecutionModel, TaskModel, ToolCallModel
 
-SPAN_COST = {
-    "router": 0.0001,
-    "planner": 0.0002,
-    "reasoning": 0.0012,
-    "retrieval": 0.0004,
-    "llm": 0.0015,
-    "skill": 0.0003,
-    "tool": 0.0002,
-    "policy": 0.0001,
-    "approval": 0.0,
-    "context": 0.0002,
-}
-
-SPAN_TOKENS = {
-    "reasoning": 180,
-    "retrieval": 60,
-    "llm": 220,
-    "skill": 40,
-    "tool": 20,
-    "planner": 80,
-    "router": 30,
-    "policy": 10,
-    "approval": 0,
-    "context": 50,
-}
-
-
 class ObservabilityService:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -112,8 +85,9 @@ class ObservabilityService:
         cost: float | None = None,
     ) -> TraceSpanModel:
         started = datetime.now(UTC)
-        resolved_tokens = tokens if tokens is not None else SPAN_TOKENS.get(span_type, 0)
-        resolved_cost = cost if cost is not None else SPAN_COST.get(span_type, 0.0)
+        # Real cost only: default 0 unless caller passes LLM usage-derived values.
+        resolved_tokens = int(tokens or 0)
+        resolved_cost = float(cost or 0.0)
         span = TraceSpanModel(
             id=uuid4(),
             trace_id=trace_id,
@@ -167,12 +141,16 @@ class ObservabilityService:
             name=task.title,
             metadata={"agent_id": str(task.agent_id) if task.agent_id else None},
         )
+        from services.observability_service.llm_usage import extract_billing_from_payload
+
         router = self.add_span(
             trace_id=trace.id,
             name="Agent 路由",
             span_type="router",
             output={"agent_id": str(task.agent_id) if task.agent_id else None},
             duration_ms=12,
+            tokens=0,
+            cost=0.0,
         )
         planner = self.add_span(
             trace_id=trace.id,
@@ -180,6 +158,8 @@ class ObservabilityService:
             span_type="planner",
             parent_span_id=router.id,
             duration_ms=28,
+            tokens=0,
+            cost=0.0,
         )
         execution = self._session.scalar(
             select(TaskExecutionModel)
@@ -199,15 +179,19 @@ class ObservabilityService:
             status = step.get("status") or "completed"
             if status == "waiting":
                 span_type = "approval"
+            step_output = step.get("output") if isinstance(step.get("output"), dict) else {}
+            tokens, cost = extract_billing_from_payload(step_output)
             self.add_span(
                 trace_id=trace.id,
                 name=str(step.get("title") or step.get("id")),
                 span_type=span_type,
                 parent_span_id=planner.id,
                 status="waiting" if status == "waiting" else ("failed" if status == "failed" else "completed"),
-                duration_ms=int((step.get("output") or {}).get("duration_ms") or 40),
+                duration_ms=int(step_output.get("duration_ms") or 40),
                 input_data={"step_id": step.get("id"), "tool_code": step.get("toolCode")},
-                output=step.get("output"),
+                output=step_output,
+                tokens=tokens,
+                cost=cost,
             )
 
         tool_title = {
@@ -226,6 +210,13 @@ class ObservabilityService:
             for call in self._session.scalars(
                 select(ToolCallModel).where(ToolCallModel.task_id == task_id)
             ).all():
+                # Plan steps already carry LLM usage; avoid double-counting runtime.* tool_calls.
+                if str(call.tool_code or "").startswith("runtime."):
+                    call_tokens, call_cost = 0, 0.0
+                else:
+                    call_tokens, call_cost = extract_billing_from_payload(
+                        call.output if isinstance(call.output, dict) else {}
+                    )
                 self.add_span(
                     trace_id=trace.id,
                     name=tool_title.get(call.tool_code, call.tool_code),
@@ -236,6 +227,8 @@ class ObservabilityService:
                     input_data=call.input,
                     output=call.output,
                     error=call.error,
+                    tokens=call_tokens,
+                    cost=call_cost,
                 )
 
         final_status = "completed" if task.status == TaskStatus.COMPLETED else (

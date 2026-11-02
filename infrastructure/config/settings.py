@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
+    # Optional flat USD / 1M tokens override (both >0 disables peak/cache table).
+    deepseek_price_input_per_1m: float = 0.0
+    deepseek_price_output_per_1m: float = 0.0
 
     # SiliconFlow embeddings（知识库真实向量；无 Key 时回退 mock_embed）
     siliconflow_api_key: str = ""

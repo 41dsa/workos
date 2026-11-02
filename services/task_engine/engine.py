@@ -507,6 +507,22 @@ class TaskEngine:
             or ""
         ).strip()
 
+    @staticmethod
+    def _billing_from_runtime_output(output: dict | None) -> dict:
+        """Lift tokens/cost_usd/usage from RuntimeAdapter output onto step payload."""
+        if not isinstance(output, dict):
+            return {}
+        fields: dict = {}
+        if output.get("usage") is not None:
+            fields["usage"] = output.get("usage")
+        if output.get("tokens") is not None:
+            fields["tokens"] = output.get("tokens")
+        if output.get("cost_usd") is not None:
+            fields["cost_usd"] = output.get("cost_usd")
+        if output.get("pricing") is not None:
+            fields["pricing"] = output.get("pricing")
+        return fields
+
     def _execute_reasoning_step(
         self,
         *,
@@ -557,6 +573,7 @@ class TaskEngine:
             "error": result.error,
             "duration_ms": result.duration_ms,
             "fallback": False,
+            **self._billing_from_runtime_output(output),
         }
 
     def _execute_generic_llm_skill(
@@ -618,6 +635,7 @@ class TaskEngine:
         )
         output = result.output if isinstance(result.output, dict) else {}
         reply = str(output.get("reply") or "").strip()
+        billing = self._billing_from_runtime_output(output)
         if result.status != "success" or not reply:
             fallback = prior_reply or f"未能生成回答：{query}"
             return {
@@ -629,6 +647,8 @@ class TaskEngine:
                 "fallback": True,
                 "error": result.error,
                 "recommendation": "LLM 生成失败，已回退",
+                "runtime": output,
+                **billing,
             }
         return {
             "skill": title,
@@ -638,6 +658,8 @@ class TaskEngine:
             "provider": result.provider or "deepseek",
             "fallback": False,
             "recommendation": "已由 LLM 生成结果",
+            "runtime": output,
+            **billing,
         }
 
     def _execute_skill_step(
@@ -1612,6 +1634,7 @@ class TaskEngine:
                     "duration_ms": duration_ms,
                     "provider_ref": result.provider_ref,
                     "resource_id": str(resource_id) if resource_id else None,
+                    **self._billing_from_runtime_output(output),
                 }
                 self._repo.add_tool_call(
                     task_id=task_id,
@@ -1736,6 +1759,7 @@ class TaskEngine:
                 "error": result.error,
                 "duration_ms": duration_ms,
                 "provider_ref": result.provider_ref,
+                **self._billing_from_runtime_output(output),
             }
             self._repo.add_tool_call(
                 task_id=task_id,
@@ -1779,6 +1803,11 @@ class TaskEngine:
                 "llm_provider": synthesized.get("provider"),
                 "llm_runtime_id": synthesized.get("runtime_id"),
                 "llm_error": None,
+                **{
+                    key: synthesized[key]
+                    for key in ("usage", "tokens", "cost_usd", "pricing")
+                    if key in synthesized
+                },
             }
         else:
             reply = sources[0]["excerpt"] if sources else None
@@ -1917,6 +1946,7 @@ class TaskEngine:
             "reply": reply,
             "provider": result.provider or "deepseek",
             "runtime_id": str(runtime_id),
+            **self._billing_from_runtime_output(output),
         }
 
     def _require_task_model(self, task_id: UUID):

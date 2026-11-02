@@ -285,7 +285,10 @@ export default function TaskDetailPage() {
               <div className="border border-line bg-panel p-4 text-sm">
                 <h3 className="font-medium">成本</h3>
                 <div className="mt-2 text-muted">
-                  Token {trace?.total_tokens ?? 0} · 费用 ${trace?.total_cost ?? 0}
+                  Token {trace?.total_tokens ?? 0} · 费用 ${Number(trace?.total_cost ?? 0).toFixed(6)}
+                </div>
+                <div className="mt-1 text-xs text-muted">
+                  按 LLM usage × DeepSeek 官方单价（无调用则为 0）
                 </div>
                 <div className="mt-1 text-xs text-muted">
                   平台均延迟 {metrics?.average_latency_ms ?? 0}ms

@@ -279,6 +279,19 @@ class DeepSeekRuntimeAdapter:
             usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
             status = data.get("status")
             ok = bool(reply) and status in {None, "completed"}
+            from infrastructure.config.settings import get_settings
+            from services.observability_service.llm_usage import attach_billing
+
+            settings = get_settings()
+            flat_in = settings.deepseek_price_input_per_1m
+            flat_out = settings.deepseek_price_output_per_1m
+            billing = attach_billing(
+                provider=self.provider,
+                model=model,
+                usage_raw=usage,
+                flat_input_per_1m=flat_in if flat_in > 0 else None,
+                flat_output_per_1m=flat_out if flat_out > 0 else None,
+            )
             return RuntimeResult(
                 status="success" if ok else "error",
                 provider=self.provider,
@@ -286,10 +299,10 @@ class DeepSeekRuntimeAdapter:
                 output={
                     "reply": reply,
                     "model": model,
-                    "usage": usage,
                     "provider": self.provider,
                     "api": "responses",
                     "response_status": status,
+                    **billing,
                 },
                 error=(
                     None
