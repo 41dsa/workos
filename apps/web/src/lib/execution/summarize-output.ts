@@ -146,8 +146,36 @@ export function summarizeExecutionOutput(input: {
     return { summary: lines[0], lines };
   }
 
+  if (tool === "draft_content" || (typeof output.body === "string" && output.draft_no)) {
+    const title = String(output.title || "内容草稿");
+    const body = String(output.body || "").trim();
+    const channel = output.channel ? ` · 渠道 ${String(output.channel)}` : "";
+    const draftNo = output.draft_no ? ` · ${String(output.draft_no)}` : "";
+    lines.push(`「${title}」${draftNo}${channel}`.replace(/\s·\s$/u, ""));
+    if (body) {
+      // Keep full copy visible in business timeline (not only debug JSON).
+      lines.push(body);
+    } else {
+      lines.push("暂无正文");
+    }
+    if (output.llm_fallback) lines.push("说明：LLM 不可用，当前为提纲模板");
+    return { summary: `「${title}」正文已生成`, lines };
+  }
+
+  if (tool === "publish_content" || (output.draft_no && output.status === "published")) {
+    lines.push(`已发布草稿 ${String(output.draft_no)}`);
+    if (output.channel) lines.push(`渠道 ${String(output.channel)}`);
+    if (typeof output.body === "string" && output.body.trim()) {
+      lines.push(output.body.trim());
+    }
+    return { summary: lines[0], lines };
+  }
+
   if (typeof output.answer === "string") {
     lines.push(output.answer);
+    if (typeof output.body === "string" && output.body.trim() && !output.answer.includes(output.body)) {
+      lines.push(output.body.trim());
+    }
     const sources = Array.isArray(output.sources) ? output.sources : [];
     for (const [index, source] of sources.slice(0, 3).entries()) {
       const row = asDict(source);

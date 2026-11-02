@@ -21,6 +21,8 @@ class ContentService:
         title: str | None = None,
         channel: str = "wechat",
         product: str | None = None,
+        body: str | None = None,
+        meta: dict | None = None,
     ) -> dict:
         cleaned = (brief or "").strip()
         if not cleaned:
@@ -28,18 +30,23 @@ class ContentService:
         channel_name = (channel or "wechat").strip() or "wechat"
         product_name = (product or "").strip() or "产品"
         draft_title = (title or "").strip() or f"{product_name}内容稿"
-        body = self._render_draft(brief=cleaned, channel=channel_name, product=product_name, title=draft_title)
+        rendered = (body or "").strip() or self._render_draft(
+            brief=cleaned, channel=channel_name, product=product_name, title=draft_title
+        )
         draft_no = self._next_no("CD")
         model = self._repo.create_draft(
             draft_no=draft_no,
             title=draft_title,
             channel=channel_name,
             brief=cleaned,
-            body=body,
-            data={"product": product_name},
+            body=rendered,
+            data={"product": product_name, **(meta or {})},
         )
         self._session.commit()
-        return self._draft_payload(model)
+        payload = self._draft_payload(model)
+        if meta:
+            payload.update({key: value for key, value in meta.items() if key not in payload})
+        return payload
 
     def publish_content(self, draft_no: str) -> dict:
         cleaned = (draft_no or "").strip()

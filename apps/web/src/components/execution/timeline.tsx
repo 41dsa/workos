@@ -56,13 +56,21 @@ function EventBody({
   return (
     <div className="mt-2 space-y-2">
       {summarized ? (
-        <div className="rounded border border-line bg-surface/60 px-3 py-2 text-sm text-ink">
+        <div className="max-h-[28rem] overflow-auto rounded border border-line bg-surface/60 px-3 py-2 text-sm text-ink">
           <div>{summarized.summary}</div>
           {summarized.lines.length > 1 ? (
-            <ul className="mt-1 space-y-0.5 text-xs text-muted">
-              {summarized.lines.slice(1).map((line, index) => (
-                <li key={`${index}-${line.slice(0, 48)}`}>{line}</li>
-              ))}
+            <ul className="mt-2 space-y-2 text-xs text-muted">
+              {summarized.lines.slice(1).map((line, index) => {
+                const multiline = line.includes("\n") || line.length > 120;
+                return (
+                  <li
+                    key={`${index}-${line.slice(0, 48)}`}
+                    className={multiline ? "whitespace-pre-wrap text-ink leading-relaxed" : undefined}
+                  >
+                    {line}
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>

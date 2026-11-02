@@ -20,7 +20,11 @@ from infrastructure.db.models.task import TaskExecutionModel
 from infrastructure.db.repositories.task_repository import TaskRepository
 from services.approval_service.service import ApprovalService
 from services.observability_service.service import ObservabilityService
-from services.planner.plan_builder import build_execution_plan, plan_to_dict
+from services.planner.plan_builder import (
+    build_execution_plan,
+    enrich_cs_demo_input,
+    plan_to_dict,
+)
 from services.policy_service.service import PolicyService
 
 
@@ -101,10 +105,19 @@ class TaskEngine:
             version_config, prompt_profile = self._load_agent_runtime_profile(agent)
             bound_tool_codes, tool_risk_levels = self._agent_tool_bindings(agent)
 
+        task_input = dict(model.input or {})
+        if agent_code == "customer-service-agent":
+            enriched = enrich_cs_demo_input(task_input)
+            if enriched != task_input:
+                model.input = enriched
+                flag_modified(model, "input")
+                task_input = enriched
+                self._session.flush()
+
         plan = build_execution_plan(
             task_id=str(model.id),
             agent_code=agent_code,
-            input_data=model.input or {},
+            input_data=task_input,
             bound_tool_codes=bound_tool_codes,
             version_config=version_config,
             tool_risk_levels=tool_risk_levels,
@@ -731,18 +744,37 @@ class TaskEngine:
                 ),
                 {},
             )
-            body = str(draft.get("body") or "")
-            summary = (
-                f"已生成「{draft.get('title') or '内容稿'}」草稿 {draft.get('draft_no') or ''}，"
-                f"渠道 {draft.get('channel') or 'wechat'}，待审批后发布。"
-            ).strip()
+            body = str(draft.get("body") or "").strip()
+            meta_bits = []
+            if draft.get("draft_no"):
+                meta_bits.append(f"草稿号 {draft.get('draft_no')}")
+            if draft.get("channel"):
+                meta_bits.append(f"渠道 {draft.get('channel')}")
+            if draft.get("llm_fallback"):
+                meta_bits.append("模板回退（LLM 不可用）")
+            elif draft.get("llm_provider"):
+                meta_bits.append(f"生成自 {draft.get('llm_provider')}")
+            header = (
+                f"已生成「{draft.get('title') or '内容稿'}」"
+                + (f"（{' · '.join(meta_bits)}）" if meta_bits else "")
+                + "，待审批后发布。"
+            )
+            # Put full copy in answer so timeline / task result show real文案
+            answer = f"{header}\n\n{body}".strip() if body else header
             return {
                 "skill": title,
                 "status": "completed",
                 "draft_no": draft.get("draft_no"),
-                "summary": summary,
-                "answer": body or summary,
-                "recommendation": "请审批后发布到目标渠道",
+                "title": draft.get("title"),
+                "channel": draft.get("channel"),
+                "body": body,
+                "summary": header,
+                "answer": answer,
+                "recommendation": "请审阅正文后批准发布",
+                "tokens": draft.get("tokens"),
+                "cost_usd": draft.get("cost_usd"),
+                "usage": draft.get("usage"),
+                "pricing": draft.get("pricing"),
             }
 
         if agent_code == "meeting-agent" or "纪要输出" in title:

@@ -121,7 +121,13 @@ export default function CopilotPage() {
 
       const customerNo = prompt.match(/CUS\d+/i)?.[0]?.toUpperCase();
       const orderNo = prompt.match(/SO\d+/i)?.[0]?.toUpperCase();
-      const trackingNo = prompt.match(/SF\d+/i)?.[0]?.toUpperCase();
+      const trackingNo = prompt.match(/(?:SF|YT|JD)\d+/i)?.[0]?.toUpperCase();
+      const needsCsDemo =
+        resolvedAgent?.code === "customer-service-agent" &&
+        /投诉|客诉|滞留|物流|包裹|运单|查一下订单|查订单/.test(prompt) &&
+        !customerNo &&
+        !orderNo &&
+        !trackingNo;
       const task = await apiClient.post<Task>("/tasks", {
         title: prompt.slice(0, 120),
         description: "由 Copilot 发起",
@@ -132,9 +138,9 @@ export default function CopilotPage() {
           customer: prompt.includes("ACME") ? "ACME" : undefined,
           product: prompt.includes("X100") ? "X100" : undefined,
           quantity: prompt.includes("500") ? 500 : undefined,
-          customer_no: customerNo,
-          order_no: orderNo,
-          tracking_no: trackingNo,
+          customer_no: customerNo || (needsCsDemo ? "CUS10001" : undefined),
+          order_no: orderNo || (needsCsDemo ? "SO20261030001" : undefined),
+          tracking_no: trackingNo || (needsCsDemo ? "SF123456789" : undefined),
         },
         auto_start: true,
       });

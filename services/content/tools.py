@@ -28,6 +28,8 @@ def execute_content_tool(
     service = ContentService(session)
     try:
         if tool_code == "draft_content":
+            from services.content.llm_draft import generate_content_body
+
             brief = str(
                 payload.get("brief")
                 or payload.get("query")
@@ -35,11 +37,32 @@ def execute_content_tool(
                 or payload.get("topic")
                 or ""
             ).strip()
+            channel = str(payload.get("channel") or "wechat")
+            product = str(payload.get("product") or "").strip() or "产品"
+            title = str(payload.get("title") or "").strip() or f"{product}内容稿"
+            llm = generate_content_body(
+                session,
+                brief=brief,
+                title=title,
+                channel=channel,
+                product=product,
+                context=context if isinstance(context, dict) else None,
+            )
             data = service.draft_content(
                 brief=brief,
-                title=payload.get("title"),
-                channel=str(payload.get("channel") or "wechat"),
-                product=payload.get("product"),
+                title=title,
+                channel=channel,
+                product=product,
+                body=llm.get("body") if isinstance(llm.get("body"), str) else None,
+                meta={
+                    "llm_provider": llm.get("provider"),
+                    "llm_fallback": bool(llm.get("fallback")),
+                    "llm_error": llm.get("error"),
+                    "tokens": llm.get("tokens"),
+                    "cost_usd": llm.get("cost_usd"),
+                    "usage": llm.get("usage"),
+                    "pricing": llm.get("pricing"),
+                },
             )
             return {"ok": True, "tool": tool_code, **data}
 

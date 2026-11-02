@@ -25,9 +25,39 @@ CS_TOOL_REQUIRED_HINTS: dict[str, set[str]] = {
 }
 
 
+# Demo identifiers from scripts/seed_customer_service.py (CUS10001 / SO20261030001 / SF123456789)
+CS_DEMO_CUSTOMER_NO = "CUS10001"
+CS_DEMO_ORDER_NO = "SO20261030001"
+CS_DEMO_TRACKING_NO = "SF123456789"
+
+
+def enrich_cs_demo_input(input_data: dict[str, Any] | None) -> dict[str, Any]:
+    """If complaint text has no CUS/SO/SF, inject seeded demo ids so Tools can hit PG."""
+    data = dict(input_data or {})
+    text = " ".join(
+        str(data.get(key) or "")
+        for key in ("query", "subject", "description", "text", "message", "title")
+    )
+    has_id = bool(
+        re.search(r"CUS\d+|SO\d+|SF\d+|YT\d+|JD\d+", text, re.IGNORECASE)
+        or data.get("customer_no")
+        or data.get("order_no")
+        or data.get("tracking_no")
+    )
+    if has_id:
+        return data
+    if not re.search(r"投诉|客诉|滞留|物流|包裹|运单|查一下订单|查订单", text):
+        return data
+    data.setdefault("customer_no", CS_DEMO_CUSTOMER_NO)
+    data.setdefault("order_no", CS_DEMO_ORDER_NO)
+    data.setdefault("tracking_no", CS_DEMO_TRACKING_NO)
+    data["_demo_identifiers"] = True
+    return data
+
+
 def extract_cs_input_hints(input_data: dict[str, Any] | None) -> set[str]:
     """Detect available CS identifiers from structured fields and free-text query."""
-    data = input_data or {}
+    data = enrich_cs_demo_input(input_data)
     hints: set[str] = set()
     text = " ".join(
         str(data.get(key) or "")
@@ -56,7 +86,7 @@ def extract_cs_input_hints(input_data: dict[str, Any] | None) -> set[str]:
         data.get("tracking_no") or data.get("tracking") or data.get("logistics_no") or ""
     ).strip()
     if not tracking:
-        match = re.search(r"SF\d+", text, re.IGNORECASE)
+        match = re.search(r"(?:SF|YT|JD)\d+", text, re.IGNORECASE)
         if match:
             tracking = match.group(0)
     if tracking:

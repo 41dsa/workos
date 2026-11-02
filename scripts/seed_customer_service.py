@@ -223,6 +223,32 @@ def _seed_sample_rows(repo: CustomerServiceRepository) -> None:
         )
     )
 
+    # Extra demo customers for richer CS / analytics panels
+    repo.upsert_customer(
+        Customer(
+            id=uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0013"),
+            customer_no="CUS10004",
+            name="赵六",
+            tier="VIP",
+            phone="13800004444",
+            email="zhaoliu@example.com",
+            status="active",
+            data={"source": "cs-seed", "city": "深圳"},
+        )
+    )
+    repo.upsert_customer(
+        Customer(
+            id=uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0014"),
+            customer_no="CUS10005",
+            name="钱七",
+            tier="standard",
+            phone="13800005555",
+            email="qianqi@example.com",
+            status="active",
+            data={"source": "cs-seed", "city": "成都"},
+        )
+    )
+
     samples = [
         (
             ORDER_ID,
@@ -280,6 +306,48 @@ def _seed_sample_rows(repo: CustomerServiceRepository) -> None:
             "广州转运中心",
             5,
         ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0015"),
+            "SO20261030005",
+            "CUS10004",
+            "冰丝短袖 T恤",
+            "SF123456791",
+            "shipping",
+            {"qty": 10, "unit_price": 89, "amount": 890},
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0016"),
+            "顺丰速运",
+            "in_transit",
+            "深圳宝安",
+            0,
+        ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0017"),
+            "SO20261030006",
+            "CUS10005",
+            "冰丝短袖 T恤",
+            "YT987654323",
+            "shipping",
+            {"qty": 5, "unit_price": 89, "amount": 445},
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0018"),
+            "圆通速递",
+            "stalled",
+            "成都双流",
+            4,
+        ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0019"),
+            "SO20261030007",
+            "CUS10002",
+            "X200 智能音箱",
+            "JD555666777",
+            "delivered",
+            {"qty": 1, "unit_price": 699, "amount": 699},
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0020"),
+            "京东物流",
+            "delivered",
+            "北京朝阳",
+            0,
+        ),
     ]
     for (
         order_id,
@@ -318,27 +386,68 @@ def _seed_sample_rows(repo: CustomerServiceRepository) -> None:
             )
         )
 
-    # Seed one open ticket if missing (idempotent by ticket_no check below)
-    existing_ticket = repo.get_ticket_by_no("TK202610310001")
-    if existing_ticket is None:
-        from infrastructure.db.models.customer_service import TicketModel
+    from infrastructure.db.models.customer_service import TicketModel
 
-        # Use repository create path via model upsert-like insert
-        session = repo._session  # noqa: SLF001 — seed only
+    session = repo._session  # noqa: SLF001 — seed only
+    ticket_seeds = [
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0101"),
+            "TK202610310001",
+            "CUS10001",
+            "SO20261030001",
+            "物流滞留投诉",
+            "包裹在杭州转运中心滞留 3 天，运单 SF123456789",
+            "open",
+            "logistics",
+        ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0102"),
+            "TK202610310002",
+            "CUS10005",
+            "SO20261030006",
+            "冰丝短袖物流延误",
+            "成都双流滞留 4 天，运单 YT987654323",
+            "open",
+            "logistics",
+        ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0103"),
+            "TK202610310003",
+            "CUS10004",
+            "SO20261030005",
+            "尺码咨询",
+            "冰丝短袖是否偏小，能否换货",
+            "open",
+            "product",
+        ),
+        (
+            uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0104"),
+            "TK202610310004",
+            "CUS10002",
+            "SO20261030002",
+            "已签收确认",
+            "热水壶已收到，服务满意",
+            "closed",
+            "general",
+        ),
+    ]
+    for ticket_id, ticket_no, customer_no, order_no, subject, description, status, category in ticket_seeds:
+        if repo.get_ticket_by_no(ticket_no) is not None:
+            continue
         session.add(
             TicketModel(
-                id=uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccc0101"),
-                ticket_no="TK202610310001",
-                customer_no="CUS10001",
-                order_no="SO20261030001",
-                subject="物流滞留投诉",
-                description="包裹在杭州转运中心滞留 3 天",
-                status="open",
-                category="logistics",
+                id=ticket_id,
+                ticket_no=ticket_no,
+                customer_no=customer_no,
+                order_no=order_no,
+                subject=subject,
+                description=description,
+                status=status,
+                category=category,
                 data={"source": "cs-seed"},
             )
         )
-        session.flush()
+    session.flush()
 
 
 def seed() -> None:
@@ -374,7 +483,7 @@ def seed() -> None:
 
         session.commit()
         print(
-            "Customer service seed completed: CUS10001-003 / 4 orders / analytics+CS tools + CS agent bind"
+            "Customer service seed completed: CUS10001-005 / 7 orders / tickets + analytics+CS tools"
         )
     except Exception:
         session.rollback()
