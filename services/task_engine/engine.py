@@ -93,10 +93,11 @@ class TaskEngine:
         bound_tool_codes: list[str] = []
         tool_risk_levels: dict[str, str] = {}
         version_config: dict = {}
+        prompt_profile: dict = {}
         if model.agent_id is not None:
             agent = self._session.get(AgentModel, model.agent_id)
             agent_code = agent.code if agent else None
-            version_config = self._agent_version_config(agent)
+            version_config, prompt_profile = self._load_agent_runtime_profile(agent)
             bound_tool_codes, tool_risk_levels = self._agent_tool_bindings(agent)
 
         plan = build_execution_plan(
@@ -121,7 +122,12 @@ class TaskEngine:
             attempt=attempt,
             status=TaskStatus.RUNNING,
             plan=plan_dict,
-            context={"agent_code": agent_code, "input": model.input or {}},
+            context={
+                "agent_code": agent_code,
+                "agent_id": str(model.agent_id) if model.agent_id else None,
+                "input": model.input or {},
+                **{key: value for key, value in prompt_profile.items() if value},
+            },
         )
 
         model.status = TaskStatus.RUNNING
@@ -262,9 +268,12 @@ class TaskEngine:
         agent = self._session.get(AgentModel, model.agent_id) if model.agent_id else None
         runtime_id = agent.runtime_id if agent else None
         agent_code = agent.code if agent else None
-        version_config = self._agent_version_config(agent)
+        version_config, prompt_profile = self._load_agent_runtime_profile(agent)
         if version_config:
             context["agent_version_config"] = version_config
+        for key, value in prompt_profile.items():
+            if value:
+                context[key] = value
 
         try:
             for step in steps:
@@ -1121,6 +1130,7 @@ class TaskEngine:
             or step.get("title")
             or ""
         )
+        # Cross-space hybrid Top-K; weak matches are dropped by score floor below.
         hits: list[dict] = []
         for space in knowledge.list_spaces():
             for hit in knowledge.search(space.id, query=query, limit=3, mode="hybrid"):
@@ -1135,16 +1145,40 @@ class TaskEngine:
                     }
                 )
         hits.sort(key=lambda item: item["score"], reverse=True)
+        filtered = self._filter_retrieval_hits(hits, limit=5)
         return {
             "retrieval": step.get("title"),
             "status": "completed",
             "query": query,
-            "hits": hits[:5],
+            "hits": filtered,
+            "hits_raw_count": len(hits),
+            "hits_filtered_count": len(filtered),
         }
 
+    @staticmethod
+    def _filter_retrieval_hits(
+        hits: list[dict],
+        *,
+        limit: int = 5,
+        min_score: float = 0.18,
+        relative_ratio: float = 0.35,
+    ) -> list[dict]:
+        """Drop weak / off-topic chunks so sources stay relevant to the query."""
+        if not hits:
+            return []
+        top_score = float(hits[0].get("score") or 0.0)
+        floor = max(min_score, top_score * relative_ratio) if top_score > 0 else min_score
+        kept = [hit for hit in hits if float(hit.get("score") or 0.0) >= floor]
+        return kept[: max(1, limit)]
+
     def _agent_version_config(self, agent: AgentModel | None) -> dict:
+        config, _prompt = self._load_agent_runtime_profile(agent)
+        return config
+
+    def _load_agent_runtime_profile(self, agent: AgentModel | None) -> tuple[dict, dict]:
+        """Return (version.config, prompt fields for LLM instructions)."""
         if agent is None:
-            return {}
+            return {}, {}
         from sqlalchemy import select
 
         version = self._session.scalars(
@@ -1153,9 +1187,27 @@ class TaskEngine:
                 AgentVersionModel.version == agent.current_version,
             )
         ).first()
-        if version is None:
-            return {}
-        return dict(version.config or {})
+        config = dict(version.config or {}) if version is not None else {}
+        prompt = {
+            "system_prompt": (version.system_prompt or "").strip() if version is not None else "",
+            "agent_name": (agent.name or "").strip(),
+            "agent_role": (agent.role or "").strip(),
+            "agent_goal": (agent.goal or "").strip(),
+        }
+        return config, prompt
+
+    @staticmethod
+    def _llm_context_from_execution(context: dict, *, step_type: str, agent_code: str | None) -> dict:
+        """Fields forwarded into RuntimeAdapter context (DeepSeek instructions)."""
+        return {
+            "agent_code": agent_code,
+            "step_type": step_type,
+            "user_id": str(context.get("user_id") or "workos"),
+            "system_prompt": context.get("system_prompt"),
+            "agent_name": context.get("agent_name"),
+            "agent_role": context.get("agent_role"),
+            "agent_goal": context.get("agent_goal"),
+        }
 
     def _agent_tool_bindings(
         self, agent: AgentModel | None
@@ -1356,11 +1408,11 @@ class TaskEngine:
                             or "workos"
                         ),
                     },
-                    context={
-                        "agent_code": agent_code,
-                        "step_type": "runtime_draft",
-                        "user_id": str(context.get("user_id") or "workos"),
-                    },
+                    context=self._llm_context_from_execution(
+                        context,
+                        step_type="runtime_draft",
+                        agent_code=agent_code,
+                    ),
                     resource_id=resource_id,
                 )
                 duration_ms = int((perf_counter() - timer) * 1000)
@@ -1679,11 +1731,11 @@ class TaskEngine:
                         or "workos"
                     ),
                 },
-                context={
-                    "agent_code": agent_code,
-                    "step_type": "runtime_rag",
-                    "user_id": str(context.get("user_id") or "workos"),
-                },
+                context=self._llm_context_from_execution(
+                    context,
+                    step_type="runtime_rag",
+                    agent_code=agent_code,
+                ),
             )
         except Exception as exc:  # noqa: BLE001 - synthesis must not break retrieval fallback
             return {"error": {"code": "SYNTHESIS_FAILED", "message": str(exc)}}

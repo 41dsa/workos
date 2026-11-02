@@ -78,6 +78,18 @@ class DeepSeekRuntimeAdapter:
             headers["Authorization"] = f"Bearer {api_key}"
         return headers
 
+    def _default_instructions(self, step_type: str) -> str:
+        if step_type == "runtime_rag":
+            return (
+                "你是企业知识助手。仅依据用户问题与给定的知识摘录作答；"
+                "归纳成简洁通顺的中文回答，可分点；不要编造摘录中没有的事实；"
+                "若摘录不足请明确说明；不要输出 markdown 代码围栏。"
+            )
+        return (
+            "你是企业客服助手。根据给定的客户、订单、物流与工单信息起草正式、礼貌的客户回复；"
+            "不要编造未提供的事实；输出纯回复正文，不要标题或 markdown 围栏。"
+        )
+
     def _build_instructions_and_input(
         self,
         input_data: dict[str, Any],
@@ -92,21 +104,34 @@ class DeepSeekRuntimeAdapter:
             or inputs.get("user_message")
             or ""
         ).strip()
-        runtime_system = context.get("system_prompt") or inputs.get("system_prompt")
         step_type = str(context.get("step_type") or "")
-        if runtime_system:
-            instructions = str(runtime_system)
-        elif step_type == "runtime_rag":
-            instructions = (
-                "你是企业知识助手。仅依据用户问题与给定的知识摘录作答；"
-                "归纳成简洁通顺的中文回答，可分点；不要编造摘录中没有的事实；"
-                "若摘录不足请明确说明；不要输出 markdown 代码围栏。"
-            )
+        configured = str(
+            context.get("system_prompt") or inputs.get("system_prompt") or ""
+        ).strip()
+        blocks: list[str] = []
+        if configured:
+            blocks.append(configured)
         else:
-            instructions = (
-                "你是企业客服助手。根据给定的客户、订单、物流与工单信息起草正式、礼貌的客户回复；"
-                "不要编造未提供的事实；输出纯回复正文，不要标题或 markdown 围栏。"
-            )
+            blocks.append(self._default_instructions(step_type))
+
+        identity_lines: list[str] = []
+        agent_name = str(context.get("agent_name") or "").strip()
+        agent_role = str(context.get("agent_role") or "").strip()
+        agent_goal = str(context.get("agent_goal") or "").strip()
+        if agent_name:
+            identity_lines.append(f"名称：{agent_name}")
+        if agent_role:
+            identity_lines.append(f"角色：{agent_role}")
+        if agent_goal:
+            identity_lines.append(f"目标：{agent_goal}")
+        if identity_lines:
+            blocks.append("员工设定：\n" + "\n".join(identity_lines))
+
+        # Keep task-type guardrails even when a custom system prompt is set.
+        if configured and step_type in {"runtime_draft", "runtime_rag"}:
+            blocks.append(self._default_instructions(step_type))
+
+        instructions = "\n\n".join(block for block in blocks if block)
         user_input = prompt or "请起草一段简短的客服回复。"
         return instructions, user_input
 

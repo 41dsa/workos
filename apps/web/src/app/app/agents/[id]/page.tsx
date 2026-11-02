@@ -483,7 +483,11 @@ export default function AgentDetailPage() {
                       onChange={(event) =>
                         setEditor({ ...editor, system_prompt: event.target.value })
                       }
+                      placeholder="写入 DeepSeek instructions；可与名称/角色/目标一并注入 LLM"
                     />
+                    <p className="mt-1 text-xs text-muted">
+                      会进入 LLM：System Prompt、名称、角色、目标。Runtime / 风险 / Resource 不进 prompt。
+                    </p>
                   </label>
                 </section>
 

@@ -208,6 +208,53 @@ async def test_deepseek_execute_responses_api() -> None:
 
 
 @pytest.mark.asyncio
+async def test_deepseek_injects_agent_system_prompt_and_profile() -> None:
+    adapter = DeepSeekRuntimeAdapter()
+    config = RuntimeConfig(
+        runtime_id=str(uuid4()),
+        provider="deepseek",
+        endpoint="https://api.deepseek.com",
+        auth_config={"api_key": "sk-test"},
+        extra={"model": "deepseek-flash"},
+    )
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.content = b'{"id":"resp_profile"}'
+    mock_response.json.return_value = {
+        "id": "resp_profile",
+        "status": "completed",
+        "output_text": "ok",
+        "output": [],
+        "usage": {},
+    }
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.__aexit__.return_value = None
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    with patch("adapters.runtime.deepseek.httpx.AsyncClient", return_value=mock_client):
+        result = await adapter.execute(
+            config,
+            {"inputs": {"draft_prompt": "起草回复"}},
+            {
+                "step_type": "runtime_draft",
+                "system_prompt": "You are Customer Service Agent.",
+                "agent_name": "客服 Agent",
+                "agent_role": "客服数字员工",
+                "agent_goal": "处理物流滞留等客诉",
+            },
+        )
+
+    assert result.status == "success"
+    instructions = mock_client.post.await_args.kwargs["json"]["instructions"]
+    assert "You are Customer Service Agent." in instructions
+    assert "名称：客服 Agent" in instructions
+    assert "角色：客服数字员工" in instructions
+    assert "目标：处理物流滞留等客诉" in instructions
+    assert "企业客服助手" in instructions
+
+
+@pytest.mark.asyncio
 async def test_deepseek_default_model_is_flash() -> None:
     adapter = DeepSeekRuntimeAdapter()
     config = RuntimeConfig(
