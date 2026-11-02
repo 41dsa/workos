@@ -10,7 +10,6 @@ import {
   formatBusinessEntityName,
   formatBusinessFieldValue,
   formatBusinessObjectType,
-  formatSourceSystem,
 } from "@/lib/i18n/labels";
 
 const TABS = [
@@ -276,10 +275,6 @@ export default function BusinessPage() {
                   <div>
                     <div className="font-semibold text-ink">
                       {formatBusinessEntityName(item.name || item.source_id)}
-                    </div>
-                    <div className="mt-1 text-xs text-muted">
-                      {formatBusinessObjectType(item.object_type)} ·{" "}
-                      {formatSourceSystem(item.source_system)} / {item.source_id}
                     </div>
                   </div>
                   <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-xs text-muted">
