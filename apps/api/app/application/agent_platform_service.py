@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from apps.api.app.common.exceptions import NotFoundError, ValidationFailedError
+from domain.agent.catalog import is_system_protected_agent
 from domain.agent.entities import Agent
 from domain.identity.entities import User
 from domain.skill.entities import Skill
@@ -94,6 +95,8 @@ class AgentPlatformService:
 
     def get_agent(self, agent_id: UUID) -> Agent:
         agent = self._repo.get_agent(agent_id)
+        if agent is not None and agent.status == "deleted":
+            raise NotFoundError("Agent 不存在")
         if agent is None:
             raise NotFoundError("Agent 不存在")
         return agent
@@ -193,3 +196,15 @@ class AgentPlatformService:
             raise NotFoundError("Agent 不存在") from exc
         self._session.commit()
         return agent
+
+    def delete_agent(self, agent_id: UUID, *, actor_id: UUID | None = None) -> Agent:
+        agent = self.get_agent(agent_id)
+        if is_system_protected_agent(agent.code):
+            raise ValidationFailedError("系统预置 AI 员工不可删除，可暂停或停用")
+        try:
+            deleted = self._repo.delete_agent(agent_id)
+        except KeyError as exc:
+            raise NotFoundError("Agent 不存在") from exc
+        _ = actor_id
+        self._session.commit()
+        return deleted

@@ -161,6 +161,8 @@ class TaskRepository:
         started_at: datetime | None = None,
         completed_at: datetime | None = None,
     ) -> ToolCallRecord:
+        from infrastructure.utils.json_sanitize import sanitize_for_postgres_json
+
         model = ToolCallModel(
             id=uuid4(),
             task_id=task_id,
@@ -168,9 +170,9 @@ class TaskRepository:
             step_id=step_id,
             tool_code=tool_code,
             status=status,
-            input=input_data,
-            output=output,
-            error=error,
+            input=sanitize_for_postgres_json(input_data),
+            output=sanitize_for_postgres_json(output) if output is not None else None,
+            error=sanitize_for_postgres_json(error) if error is not None else None,
             duration_ms=duration_ms,
             started_at=started_at,
             completed_at=completed_at,

@@ -41,6 +41,26 @@ export function formatAgentName(agent: { code?: string | null; name?: string | n
   return agent.name || agent.code || "未命名 Agent";
 }
 
+const SYSTEM_PROTECTED_AGENT_CODES = new Set([
+  "customer-service-agent",
+  "knowledge-agent",
+  "data-agent",
+  "research-agent",
+  "content-agent",
+  "meeting-agent",
+  "sales-agent",
+  "scm-agent",
+  "hr-agent",
+  "gtm-agent",
+  "ipd-agent",
+  "operations-agent",
+  "finance-agent",
+]);
+
+export function isSystemProtectedAgent(code?: string | null): boolean {
+  return Boolean(code && SYSTEM_PROTECTED_AGENT_CODES.has(code));
+}
+
 const BUSINESS_OBJECT_TYPE_LABEL: Record<string, string> = {
   employee: "员工",
   customer: "客户",

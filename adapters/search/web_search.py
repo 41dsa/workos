@@ -7,6 +7,7 @@ from typing import Any, Protocol
 import httpx
 
 from infrastructure.config.settings import get_settings
+from infrastructure.utils.json_sanitize import sanitize_for_postgres_json
 
 
 class WebSearchAdapter(Protocol):
@@ -18,8 +19,11 @@ def search_web(query: str, *, limit: int = 8) -> dict[str, Any]:
     settings = get_settings()
     provider = (settings.web_search_provider or "duckduckgo").strip().lower()
     if provider == "tavily" and settings.tavily_api_key:
-        return TavilySearchAdapter(api_key=settings.tavily_api_key).search(query, limit=limit)
-    return DuckDuckGoSearchAdapter().search(query, limit=limit)
+        payload = TavilySearchAdapter(api_key=settings.tavily_api_key).search(query, limit=limit)
+    else:
+        payload = DuckDuckGoSearchAdapter().search(query, limit=limit)
+    # Tavily/DDG snippets may contain NUL which PostgreSQL JSONB rejects.
+    return sanitize_for_postgres_json(payload)
 
 
 class DuckDuckGoSearchAdapter:
@@ -108,13 +112,19 @@ class TavilySearchAdapter:
         cleaned = (query or "").strip()
         if not cleaned:
             raise ValueError("search query is required")
+        # Prefer product/market pages over generic “how to do competitor analysis” blogs.
+        search_query = cleaned
+        if any(token in cleaned for token in ("竞品", "对比", "价格", "差评", "卖点")):
+            search_query = f"{cleaned} 品牌 价格 评价 卖点"
         body = {
             "api_key": self._api_key,
-            "query": cleaned,
+            "query": search_query,
             "max_results": max(1, min(limit, 10)),
             "include_answer": True,
+            "search_depth": "advanced",
+            "topic": "general",
         }
-        with httpx.Client(timeout=30.0) as client:
+        with httpx.Client(timeout=45.0) as client:
             response = client.post(self.ENDPOINT, json=body)
             response.raise_for_status()
             payload = response.json()
@@ -123,12 +133,17 @@ class TavilySearchAdapter:
         for item in payload.get("results") or []:
             if not isinstance(item, dict):
                 continue
+            title = str(item.get("title") or "")[:200]
+            snippet = str(item.get("content") or item.get("snippet") or "")[:700]
+            if not title and not snippet:
+                continue
             hits.append(
                 {
-                    "title": str(item.get("title") or "")[:200],
-                    "snippet": str(item.get("content") or item.get("snippet") or "")[:500],
+                    "title": title,
+                    "snippet": snippet,
                     "url": item.get("url"),
                     "source": "Tavily",
+                    "score": item.get("score"),
                 }
             )
             if len(hits) >= limit:
@@ -136,6 +151,7 @@ class TavilySearchAdapter:
         return {
             "provider": "tavily",
             "query": cleaned,
+            "search_query": search_query,
             "hit_count": len(hits),
             "hits": hits,
             "raw_answer": payload.get("answer"),

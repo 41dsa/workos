@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
@@ -18,7 +18,8 @@ import type {
   Tool,
   Trace,
 } from "@/lib/api/types-domain";
-import { formatAgentName } from "@/lib/i18n/labels";
+import { formatAgentName, isSystemProtectedAgent } from "@/lib/i18n/labels";
+import { hasPermission } from "@/lib/auth/permissions";
 
 const TABS = [
   "配置",
@@ -101,7 +102,9 @@ function toggleId(list: string[], id: string): string[] {
 
 export default function AgentDetailPage() {
   const params = useParams<{ id: string }>();
-  const { user, loading, refresh } = useAuthSession();
+  const router = useRouter();
+  const { user, loading, refresh, permissionKeys } = useAuthSession();
+  const canWrite = hasPermission(permissionKeys, "agent", "write");
   const [agent, setAgent] = useState<Agent | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -798,6 +801,35 @@ export default function AgentDetailPage() {
                   >
                     重置未保存修改
                   </button>
+                  {canWrite && !isSystemProtectedAgent(agent.code) ? (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      className="border border-line px-4 py-2 text-danger disabled:opacity-60"
+                      onClick={() => {
+                        const label = formatAgentName(agent);
+                        if (
+                          !window.confirm(
+                            `确认删除「${label}」？删除后列表不再展示，历史任务仍保留。`,
+                          )
+                        ) {
+                          return;
+                        }
+                        setSaving(true);
+                        void apiClient
+                          .delete(`/agents/${agent.id}`)
+                          .then(() => {
+                            router.push("/app/agents");
+                          })
+                          .catch((err: unknown) => {
+                            setError(err instanceof Error ? err.message : "删除失败");
+                          })
+                          .finally(() => setSaving(false));
+                      }}
+                    >
+                      删除 AI 员工
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}

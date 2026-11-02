@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 import { LoginPanel } from "@/components/common/login-panel";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -10,7 +10,7 @@ import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { Agent, Runtime, Task } from "@/lib/api/types-domain";
 import { hasPermission } from "@/lib/auth/permissions";
-import { formatAgentName } from "@/lib/i18n/labels";
+import { formatAgentName, isSystemProtectedAgent } from "@/lib/i18n/labels";
 
 function slugifyAgentCode(name: string): string {
   const ascii = name
@@ -72,6 +72,27 @@ export default function AgentsPage() {
       cancelled = true;
     };
   }, [user]);
+
+  async function deleteAgent(agent: Agent, event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!canWrite || isSystemProtectedAgent(agent.code)) return;
+    const label = formatAgentName(agent);
+    if (!window.confirm(`确认删除「${label}」？删除后列表不再展示，历史任务仍保留。`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiClient.delete(`/agents/${agent.id}`);
+      setAgents((prev) => prev.filter((item) => item.id !== agent.id));
+      setMessage(`已删除「${label}」`);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createAgent() {
     if (!canWrite) return;
@@ -269,50 +290,62 @@ export default function AgentsPage() {
           const related = tasks.filter((task) => task.agent_id === agent.id);
           const success = related.filter((task) => task.status === "COMPLETED").length;
           const rate = related.length ? Math.round((success / related.length) * 100) : 0;
+          const canDelete = canWrite && !isSystemProtectedAgent(agent.code);
           return (
-            <Link
+            <div
               key={agent.id}
-              href={`/app/agents/${agent.id}`}
-              className="border border-line bg-panel p-4 hover:border-ink"
+              className="relative border border-line bg-panel p-4 hover:border-ink"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-ink">{formatAgentName(agent)}</div>
-                  <div className="mt-1 text-xs text-muted">
-                    {agent.code} · {agent.role || "数字员工"}
-                  </div>
-                  {agent.code === "data-agent" ? (
-                    <div className="mt-2 text-xs text-primary">运营统计 · 订单/销售/工单/物流</div>
-                  ) : null}
-                  {agent.code === "knowledge-agent" ? (
-                    <div className="mt-2 text-xs text-primary">
-                      企业知识 · Dify RAG / 失败时本地检索 + DeepSeek 整理
+              <Link href={`/app/agents/${agent.id}`} className="block">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-ink">{formatAgentName(agent)}</div>
+                    <div className="mt-1 text-xs text-muted">
+                      {agent.code} · {agent.role || "数字员工"}
                     </div>
-                  ) : null}
-                  {agent.code === "research-agent" ? (
-                    <div className="mt-2 text-xs text-primary">竞品研究 · web_search</div>
-                  ) : null}
-                  {agent.code === "customer-service-agent" ? (
-                    <div className="mt-2 text-xs text-primary">客诉处理 · 回复需 R4 审批</div>
-                  ) : null}
-                  {agent.code === "content-agent" ? (
-                    <div className="mt-2 text-xs text-primary">内容成稿 · 发布需 R4 审批</div>
-                  ) : null}
-                  {agent.code === "meeting-agent" ? (
-                    <div className="mt-2 text-xs text-primary">会议纪要 · 行动项提取</div>
-                  ) : null}
+                    {agent.code === "data-agent" ? (
+                      <div className="mt-2 text-xs text-primary">运营统计 · 订单/销售/工单/物流</div>
+                    ) : null}
+                    {agent.code === "knowledge-agent" ? (
+                      <div className="mt-2 text-xs text-primary">
+                        企业知识 · Dify RAG / 失败时本地检索 + DeepSeek 整理
+                      </div>
+                    ) : null}
+                    {agent.code === "research-agent" ? (
+                      <div className="mt-2 text-xs text-primary">竞品研究 · web_search</div>
+                    ) : null}
+                    {agent.code === "customer-service-agent" ? (
+                      <div className="mt-2 text-xs text-primary">客诉处理 · 回复需 R4 审批</div>
+                    ) : null}
+                    {agent.code === "content-agent" ? (
+                      <div className="mt-2 text-xs text-primary">内容成稿 · 发布需 R4 审批</div>
+                    ) : null}
+                    {agent.code === "meeting-agent" ? (
+                      <div className="mt-2 text-xs text-primary">会议纪要 · 行动项提取</div>
+                    ) : null}
+                  </div>
+                  <StatusBadge status={agent.status} />
                 </div>
-                <StatusBadge status={agent.status} />
-              </div>
-              <p className="mt-3 line-clamp-3 text-sm text-muted">{agent.goal}</p>
-              <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
-                <span>风险 {agent.risk_level}</span>
-                <span>Skills {agent.skill_ids.length}</span>
-                <span>Tools {agent.tool_ids.length}</span>
-                <span>Tasks {related.length}</span>
-                <span>成功率 {rate}%</span>
-              </div>
-            </Link>
+                <p className="mt-3 line-clamp-3 text-sm text-muted">{agent.goal}</p>
+                <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
+                  <span>风险 {agent.risk_level}</span>
+                  <span>Skills {agent.skill_ids.length}</span>
+                  <span>Tools {agent.tool_ids.length}</span>
+                  <span>Tasks {related.length}</span>
+                  <span>成功率 {rate}%</span>
+                </div>
+              </Link>
+              {canDelete ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="mt-3 border border-line px-2 py-1 text-xs text-danger hover:border-danger disabled:opacity-60"
+                  onClick={(event) => void deleteAgent(agent, event)}
+                >
+                  删除
+                </button>
+              ) : null}
+            </div>
           );
         })}
         {canWrite && !showCreate ? (

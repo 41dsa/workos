@@ -423,15 +423,22 @@ class TaskEngine:
             self._safe_rebuild_trace(task_id)
             return self.get_task(task_id)
         except Exception as exc:  # noqa: BLE001 - convert to task failure state
+            self._session.rollback()
+            model = self._require_task_model(task_id)
+            execution = self._session.get(TaskExecutionModel, execution_id)
             model.status = TaskStatus.FAILED
             model.completed_at = datetime.now(UTC)
             model.current_step = "已失败"
-            execution.status = TaskStatus.FAILED
-            execution.error = {"message": str(exc), "type": type(exc).__name__}
-            execution.completed_at = datetime.now(UTC)
-            self._session.commit()
+            if execution is not None:
+                execution.status = TaskStatus.FAILED
+                execution.error = {"message": str(exc)[:2000], "type": type(exc).__name__}
+                execution.completed_at = datetime.now(UTC)
+            try:
+                self._session.commit()
+            except Exception:  # noqa: BLE001
+                self._session.rollback()
             self._safe_rebuild_trace(task_id)
-            raise WorkOSError("TASK_FAILED", str(exc), status_code=500) from exc
+            raise WorkOSError("TASK_FAILED", str(exc)[:500], status_code=500) from exc
 
     def _execute_step(
         self,
@@ -834,7 +841,18 @@ class TaskEngine:
                 or search_out.get("query")
                 or ""
             ).strip()
-            composed = ResearchService().compose_report(query=query or "研究主题", search_payload=search_out)
+            composed = ResearchService(self._session).compose_report(
+                query=query or "研究主题",
+                search_payload=search_out,
+                context={
+                    "agent_code": agent_code,
+                    "user_id": context.get("user_id"),
+                    "system_prompt": context.get("system_prompt"),
+                    "agent_name": context.get("agent_name"),
+                    "agent_role": context.get("agent_role"),
+                    "agent_goal": context.get("agent_goal"),
+                },
+            )
             return {
                 "skill": title,
                 "status": "completed",
@@ -1317,7 +1335,9 @@ class TaskEngine:
                 ),
                 {},
             )
-            summary = str(skill_out.get("summary") or skill_out.get("answer") or "研究报告已完成")
+            answer = str(skill_out.get("answer") or skill_out.get("summary") or "研究报告已完成")
+            # Prefer a short header for summary; keep full report in result.answer
+            summary = answer if len(answer) <= 240 else f"{answer[:220].replace(chr(10), ' ')}…"
             recommendations = list(skill_out.get("recommendations") or [])
             return build_agent_run_result(
                 run_id=str(execution_id),
@@ -1326,17 +1346,21 @@ class TaskEngine:
                 status="COMPLETED",
                 summary=summary,
                 result={
-                    "answer": skill_out.get("answer") or summary,
+                    "answer": answer,
                     "report": skill_out.get("report") or {},
                     "provider": skill_out.get("provider"),
+                    "llm_provider": skill_out.get("llm_provider"),
+                    "llm_fallback": skill_out.get("llm_fallback"),
                     "recommendations": recommendations,
                 },
                 actions=[{"type": "recommendation", "text": item} for item in recommendations],
                 need_human=False,
                 sources=list(skill_out.get("sources") or []),
-                error=None,
+                error=skill_out.get("llm_error"),
                 extra={
                     "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+                    "tokens": skill_out.get("tokens"),
+                    "cost_usd": skill_out.get("cost_usd"),
                 },
             )
         skill_out = next(

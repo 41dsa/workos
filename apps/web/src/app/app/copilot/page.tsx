@@ -234,7 +234,13 @@ export default function CopilotPage() {
       setError(null);
       clearMeetingAttachment();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "发起失败");
+      const message = err instanceof Error ? err.message : "发起失败";
+      // Safari / some browsers surface network abort as "Load failed"
+      setError(
+        message === "Load failed" || message === "Failed to fetch"
+          ? "请求失败：请确认 API 已启动（默认 http://localhost:8002），或查看任务是否因检索内容写入失败"
+          : message,
+      );
     } finally {
       setBusy(false);
     }

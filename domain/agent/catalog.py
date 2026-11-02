@@ -52,5 +52,14 @@ def is_agent_visible(code: str) -> bool:
     return True
 
 
+def is_system_protected_agent(code: str) -> bool:
+    """Seeded product / legacy agents cannot be deleted from UI."""
+    return (
+        code in VISIBLE_AGENT_CODES
+        or code in HIDDEN_KEEP_AGENT_CODES
+        or code in SHELL_AGENT_CODES
+    )
+
+
 def is_demo_listed(code: str) -> bool:
     return code not in HIDDEN_DEMO_CODES

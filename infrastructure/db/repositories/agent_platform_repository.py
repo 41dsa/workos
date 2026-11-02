@@ -223,6 +223,7 @@ class AgentPlatformRepository:
     def list_agents(self) -> list[Agent]:
         statement = (
             select(AgentModel)
+            .where(AgentModel.status != "deleted")
             .options(
                 selectinload(AgentModel.versions),
                 selectinload(AgentModel.skills),
@@ -444,6 +445,29 @@ class AgentPlatformRepository:
         self._session.flush()
         agent = self.get_agent(agent_id)
         assert agent is not None
+        return agent
+
+    def delete_agent(self, agent_id: UUID) -> Agent:
+        """Soft-delete so historical tasks keep agent_id FK."""
+        model = self._session.get(AgentModel, agent_id)
+        if model is None or model.status == "deleted":
+            raise KeyError(agent_id)
+        model.status = "deleted"
+        self._session.flush()
+        # Re-read without list filter: status is deleted.
+        statement = (
+            select(AgentModel)
+            .where(AgentModel.id == agent_id)
+            .options(
+                selectinload(AgentModel.versions),
+                selectinload(AgentModel.skills),
+                selectinload(AgentModel.tools),
+            )
+        )
+        refreshed = self._session.scalar(statement)
+        assert refreshed is not None
+        agent = _to_agent(refreshed)
+        agent.knowledge_space_ids = self._knowledge_space_ids(agent.id)
         return agent
 
     def _knowledge_space_ids(self, agent_id: UUID) -> list[UUID]:

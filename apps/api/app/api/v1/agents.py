@@ -218,3 +218,21 @@ def pause_agent(
         data.model_dump(mode="json"),
         request_id=getattr(request.state, "request_id", ""),
     )
+
+
+@router.delete("/{agent_id}")
+def delete_agent(
+    agent_id: UUID,
+    request: Request,
+    current_user: CurrentUser,
+    identity_service: IdentitySvc,
+    session: DbSession,
+) -> dict:
+    identity_service.require_permission(current_user, "agent", "write")
+    service = AgentPlatformService(session)
+    agent = service.delete_agent(agent_id, actor_id=current_user.id)
+    data = AgentOut.model_validate(agent, from_attributes=True)
+    return success_response(
+        data.model_dump(mode="json"),
+        request_id=getattr(request.state, "request_id", ""),
+    )
