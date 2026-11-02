@@ -329,13 +329,58 @@ export default function AgentDetailPage() {
     }
   }
 
+  const successTasks = useMemo(
+    () =>
+      [...tasks]
+        .filter((task) => task.status === "COMPLETED")
+        .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
+    [tasks],
+  );
+  const failedTasks = useMemo(
+    () =>
+      [...tasks]
+        .filter((task) => task.status === "FAILED" || task.status === "CANCELLED")
+        .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
+    [tasks],
+  );
+  const success = successTasks.length;
+  const failed = failedTasks.length;
+  const rate = tasks.length ? Math.round((success / tasks.length) * 100) : 0;
+  const isCs = agent?.code === "customer-service-agent";
+
+  function renderTaskRows(list: Task[], emptyText: string) {
+    const rows = list.slice(0, 8);
+    if (!rows.length) {
+      return <p className="text-sm text-muted">{emptyText}</p>;
+    }
+    return (
+      <ul className="space-y-2">
+        {rows.map((task) => (
+          <li key={task.id}>
+            <Link
+              href={`/app/tasks/${task.id}`}
+              className="flex items-start justify-between gap-3 border border-line px-3 py-2 hover:bg-slate-50"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-sm text-ink">{task.title}</div>
+                <div className="mt-0.5 text-xs text-muted">
+                  {task.risk_level ? `风险 ${task.risk_level}` : "风险 —"}
+                  {task.created_at
+                    ? ` · ${new Date(task.created_at).toLocaleString("zh-CN")}`
+                    : ""}
+                </div>
+              </div>
+              <StatusBadge status={task.status} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   if (loading) return <p className="text-sm text-muted">加载中…</p>;
   if (!user) return <LoginPanel onSuccess={() => void refresh()} />;
   if (!agent && !error) return <p className="text-sm text-muted">加载 Agent…</p>;
-
-  const success = tasks.filter((task) => task.status === "COMPLETED").length;
-  const rate = tasks.length ? Math.round((success / tasks.length) * 100) : 0;
-  const isCs = agent?.code === "customer-service-agent";
 
   return (
     <div className="space-y-6">
@@ -818,10 +863,43 @@ export default function AgentDetailPage() {
             ) : null}
 
             {tab === "表现" ? (
-              <div className="grid gap-3 md:grid-cols-3">
-                <div>任务数 {tasks.length}</div>
-                <div>完成 {success}</div>
-                <div>成功率 {rate}%</div>
+              <div className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-4">
+                  {[
+                    { label: "任务数", value: String(tasks.length) },
+                    { label: "完成", value: String(success) },
+                    { label: "失败/取消", value: String(failed) },
+                    { label: "成功率", value: `${rate}%` },
+                  ].map((metric) => (
+                    <div key={metric.label} className="border border-line bg-panel p-3">
+                      <div className="text-xs text-muted">{metric.label}</div>
+                      <div className="mt-1 text-xl font-semibold text-ink">{metric.value}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <section className="border border-line bg-panel p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-ink">近期成功</h3>
+                      <span className="text-xs text-muted">最多 8 条</span>
+                    </div>
+                    {renderTaskRows(successTasks, "暂无已完成任务")}
+                  </section>
+                  <section className="border border-line bg-panel p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-ink">近期失败 / 取消</h3>
+                      <span className="text-xs text-muted">最多 8 条</span>
+                    </div>
+                    {renderTaskRows(failedTasks, "暂无失败或取消任务")}
+                  </section>
+                </div>
+                <button
+                  type="button"
+                  className="text-sm text-primary"
+                  onClick={() => setTab("任务")}
+                >
+                  查看全部任务 →
+                </button>
               </div>
             ) : null}
 
