@@ -153,8 +153,8 @@ export default function AgentsPage() {
         <section className="border border-line bg-panel p-4">
           <h2 className="font-medium text-ink">新建 AI 员工</h2>
           <p className="mt-1 text-xs text-muted">
-            创建后进入详情配置 Skill / Tool / 知识空间，并保存发布。自定义员工默认计划为「理解请求 →
-            生成结果」；复杂场景仍建议基于六产品 Agent 扩展。
+            创建后进入详情配置并保存发布。未绑合适 Skill/Tool 时，默认走「理解请求 → 生成结果」：仅用
+            System Prompt + DeepSeek，不调企业系统。复杂业务请再绑 Tool 或基于六产品 Agent 扩展。
           </p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <label className="block text-sm">

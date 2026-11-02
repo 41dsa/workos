@@ -456,7 +456,12 @@ class TaskEngine:
             return output
 
         if step_type == "skill":
-            return self._execute_skill_step(step=step, context=context, agent_code=agent_code)
+            return self._execute_skill_step(
+                step=step,
+                context=context,
+                agent_code=agent_code,
+                runtime_id=runtime_id,
+            )
 
         if step_type == "runtime_rag":
             return self._execute_runtime_rag(
@@ -481,38 +486,159 @@ class TaskEngine:
         if step_type == "retrieval":
             return self._execute_local_retrieval(step=step, context=context)
 
-        if step_type == "reasoning" and runtime_id is not None:
-            from services.runtime_gateway.gateway import RuntimeGateway
-
-            result = RuntimeGateway(self._session).execute_sync(
-                runtime_id,
-                input_data={
-                    "query": step.get("title"),
-                    "text": step.get("title"),
-                    "step_id": step.get("id"),
-                    "task_input": context.get("input") or {},
-                },
-                context={
-                    "agent_code": agent_code,
-                    "step_type": step_type,
-                    "context_keys": list(context.keys()),
-                    "user_id": str(
-                        context.get("user_id")
-                        or (context.get("user") or {}).get("id")
-                        or "workos"
-                    ),
-                },
+        if step_type == "reasoning":
+            return self._execute_reasoning_step(
+                step=step,
+                context=context,
+                runtime_id=runtime_id,
+                agent_code=agent_code,
             )
-            return {
-                "reasoning": step.get("title"),
-                "status": result.status,
-                "provider": result.provider,
-                "runtime": result.output,
-                "error": result.error,
-                "duration_ms": result.duration_ms,
-            }
 
         return {"reasoning": step.get("title"), "status": "completed"}
+
+    @staticmethod
+    def _task_user_query(context: dict) -> str:
+        task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+        return str(
+            task_input.get("query")
+            or task_input.get("question")
+            or task_input.get("text")
+            or task_input.get("message")
+            or ""
+        ).strip()
+
+    def _execute_reasoning_step(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        runtime_id: UUID | None,
+        agent_code: str | None,
+    ) -> dict:
+        query = self._task_user_query(context) or str(step.get("title") or "用户请求")
+        if runtime_id is None:
+            return {
+                "reasoning": step.get("title"),
+                "status": "completed",
+                "reply": f"已理解请求：{query}",
+                "provider": "local",
+                "fallback": True,
+            }
+        from services.runtime_gateway.gateway import RuntimeGateway
+
+        prompt = (
+            "请理解用户请求，用简洁中文归纳：意图、关键约束、缺失信息。"
+            "不要编造未提供的事实，不要直接给出最终长文答案。\n\n"
+            f"用户请求：{query}"
+        )
+        result = RuntimeGateway(self._session).execute_sync(
+            runtime_id,
+            input_data={
+                "inputs": {"draft_prompt": prompt, "query": query, "user_message": query},
+                "query": query,
+                "text": prompt,
+                "step_id": step.get("id"),
+                "task_input": context.get("input") or {},
+            },
+            context=self._llm_context_from_execution(
+                context,
+                step_type="reasoning",
+                agent_code=agent_code,
+            ),
+        )
+        output = result.output if isinstance(result.output, dict) else {}
+        reply = str(output.get("reply") or "").strip()
+        return {
+            "reasoning": step.get("title"),
+            "status": result.status,
+            "reply": reply or f"已理解请求：{query}",
+            "provider": result.provider,
+            "runtime": output,
+            "error": result.error,
+            "duration_ms": result.duration_ms,
+            "fallback": False,
+        }
+
+    def _execute_generic_llm_skill(
+        self,
+        *,
+        step: dict,
+        context: dict,
+        agent_code: str | None,
+        runtime_id: UUID | None,
+    ) -> dict:
+        """Custom / unbound agents: System Prompt + DeepSeek, no enterprise tools."""
+        title = str(step.get("title") or "生成结果")
+        query = self._task_user_query(context) or title
+        prior = next(
+            (
+                value
+                for value in context.values()
+                if isinstance(value, dict) and value.get("reasoning")
+            ),
+            {},
+        )
+        prior_reply = str(prior.get("reply") or "").strip()
+        if runtime_id is None:
+            answer = (
+                f"未绑定 Runtime，无法生成回答。\n用户请求：{query}"
+                + (f"\n理解：{prior_reply}" if prior_reply else "")
+            )
+            return {
+                "skill": title,
+                "status": "completed",
+                "answer": answer,
+                "summary": answer,
+                "provider": "local",
+                "fallback": True,
+                "recommendation": "请为该 AI 员工绑定 DeepSeek Runtime 后重试",
+            }
+
+        from services.runtime_gateway.gateway import RuntimeGateway
+
+        prompt = (
+            "请根据员工设定与用户请求给出完整回答正文。"
+            "不要编造企业系统中不存在的数据；若信息不足请明确说明还需要什么。\n\n"
+            f"用户请求：{query}\n"
+        )
+        if prior_reply:
+            prompt += f"\n前序理解：\n{prior_reply}\n"
+        result = RuntimeGateway(self._session).execute_sync(
+            runtime_id,
+            input_data={
+                "inputs": {"draft_prompt": prompt, "query": query, "user_message": query},
+                "query": query,
+                "text": prompt,
+            },
+            context=self._llm_context_from_execution(
+                context,
+                step_type="runtime_draft",
+                agent_code=agent_code,
+            ),
+        )
+        output = result.output if isinstance(result.output, dict) else {}
+        reply = str(output.get("reply") or "").strip()
+        if result.status != "success" or not reply:
+            fallback = prior_reply or f"未能生成回答：{query}"
+            return {
+                "skill": title,
+                "status": "completed",
+                "answer": fallback,
+                "summary": fallback,
+                "provider": result.provider or "deepseek",
+                "fallback": True,
+                "error": result.error,
+                "recommendation": "LLM 生成失败，已回退",
+            }
+        return {
+            "skill": title,
+            "status": "completed",
+            "answer": reply,
+            "summary": reply,
+            "provider": result.provider or "deepseek",
+            "fallback": False,
+            "recommendation": "已由 LLM 生成结果",
+        }
 
     def _execute_skill_step(
         self,
@@ -520,6 +646,7 @@ class TaskEngine:
         step: dict,
         context: dict,
         agent_code: str | None,
+        runtime_id: UUID | None = None,
     ) -> dict:
         title = str(step.get("title") or "")
         task_input = context.get("input") if isinstance(context.get("input"), dict) else {}
@@ -821,6 +948,23 @@ class TaskEngine:
                 },
             }
 
+        if title == "生成结果" or agent_code not in {
+            "sales-agent",
+            "scm-agent",
+            "customer-service-agent",
+            "knowledge-agent",
+            "data-agent",
+            "research-agent",
+            "content-agent",
+            "meeting-agent",
+        }:
+            return self._execute_generic_llm_skill(
+                step=step,
+                context=context,
+                agent_code=agent_code,
+                runtime_id=runtime_id,
+            )
+
         return {
             "skill": title,
             "status": "completed",
@@ -1107,16 +1251,36 @@ class TaskEngine:
                     "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
                 },
             )
+        skill_out = next(
+            (
+                value
+                for value in context.values()
+                if isinstance(value, dict)
+                and (value.get("answer") or value.get("summary") or value.get("recommendation"))
+            ),
+            {},
+        )
+        summary = str(
+            skill_out.get("summary")
+            or skill_out.get("answer")
+            or skill_out.get("recommendation")
+            or "Task completed"
+        )
         return build_agent_run_result(
             run_id=str(execution_id),
             agent_id=str(agent.id) if agent else None,
             task_id=str(task_id),
             status="COMPLETED",
-            summary="Task completed",
-            result={"steps_completed": len([s for s in steps if s.get("status") == "completed"])},
+            summary=summary,
+            result={
+                "answer": skill_out.get("answer") or summary,
+                "provider": skill_out.get("provider"),
+                "fallback": skill_out.get("fallback"),
+                "steps_completed": len([s for s in steps if s.get("status") == "completed"]),
+            },
             need_human=False,
-            sources=[],
-            error=None,
+            sources=list(skill_out.get("sources") or []),
+            error=skill_out.get("error"),
             extra={"context_keys": list(context.keys())},
         )
 

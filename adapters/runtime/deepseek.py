@@ -85,9 +85,14 @@ class DeepSeekRuntimeAdapter:
                 "归纳成简洁通顺的中文回答，可分点；不要编造摘录中没有的事实；"
                 "若摘录不足请明确说明；不要输出 markdown 代码围栏。"
             )
+        if step_type == "reasoning":
+            return (
+                "你是企业 AI 助手。先理解用户请求并归纳要点与约束；"
+                "不要编造事实，不要输出最终长文方案。"
+            )
         return (
-            "你是企业客服助手。根据给定的客户、订单、物流与工单信息起草正式、礼貌的客户回复；"
-            "不要编造未提供的事实；输出纯回复正文，不要标题或 markdown 围栏。"
+            "你是企业 AI 助手。根据员工设定与用户请求给出清晰、可执行的回答；"
+            "不要编造未提供的企业数据；输出纯正文，不要标题或 markdown 围栏。"
         )
 
     def _build_instructions_and_input(
@@ -128,7 +133,7 @@ class DeepSeekRuntimeAdapter:
             blocks.append("员工设定：\n" + "\n".join(identity_lines))
 
         # Keep task-type guardrails even when a custom system prompt is set.
-        if configured and step_type in {"runtime_draft", "runtime_rag"}:
+        if configured and step_type in {"runtime_draft", "runtime_rag", "reasoning"}:
             blocks.append(self._default_instructions(step_type))
 
         instructions = "\n\n".join(block for block in blocks if block)
