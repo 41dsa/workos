@@ -6,7 +6,12 @@ import { LoginPanel } from "@/components/common/login-panel";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { apiClient } from "@/lib/api/client";
 import type { BusinessObject } from "@/lib/api/types-domain";
-import { formatBusinessObjectType } from "@/lib/i18n/labels";
+import {
+  formatBusinessEntityName,
+  formatBusinessFieldValue,
+  formatBusinessObjectType,
+  formatSourceSystem,
+} from "@/lib/i18n/labels";
 
 const TABS = [
   { key: "analytics", label: "运营分析" },
@@ -57,6 +62,55 @@ function money(amount: number | undefined, currency = "CNY"): string {
   } catch {
     return `${currency} ${value}`;
   }
+}
+
+const DATA_FIELD_LABELS: Record<string, string> = {
+  code: "编码",
+  tier: "层级",
+  owner: "负责人",
+  region: "区域",
+  sku: "SKU",
+  category: "品类",
+  unit: "单位",
+  unit_price: "单价",
+  list_price: "标价",
+  price: "价格",
+  currency: "币种",
+  status: "状态",
+  risk: "风险",
+  quantity: "数量",
+  qty: "数量",
+  amount: "金额",
+  customer: "客户",
+  customer_code: "客户编码",
+  customer_source_id: "客户编码",
+  product: "产品",
+  product_code: "产品编码",
+  product_source_id: "产品编码",
+  order_no: "订单号",
+  supplier: "供应商",
+  supplier_source_id: "供应商编码",
+  lead_time_days: "交期(天)",
+  contact: "联系人",
+  phone: "电话",
+  email: "邮箱",
+  address: "地址",
+  name: "名称",
+};
+
+function dataEntries(data: Record<string, unknown> | null | undefined): Array<{
+  key: string;
+  label: string;
+  value: string;
+}> {
+  if (!data || typeof data !== "object") return [];
+  return Object.entries(data)
+    .filter(([key]) => key !== "name")
+    .map(([key, value]) => ({
+      key,
+      label: DATA_FIELD_LABELS[key] || key,
+      value: formatBusinessFieldValue(key, value),
+    }));
 }
 
 export default function BusinessPage() {
@@ -210,25 +264,44 @@ export default function BusinessPage() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => (
-            <div key={item.id} className="border border-line bg-panel p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-ink">{item.name || item.source_id}</div>
-                  <div className="mt-1 text-xs text-muted">
-                    {formatBusinessObjectType(item.object_type)} · {item.source_system}/
-                    {item.source_id}
+          {items.map((item) => {
+            const fields = dataEntries(
+              item.data && typeof item.data === "object"
+                ? (item.data as Record<string, unknown>)
+                : undefined,
+            );
+            return (
+              <div key={item.id} className="border border-line bg-panel p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-ink">
+                      {formatBusinessEntityName(item.name || item.source_id)}
+                    </div>
+                    <div className="mt-1 text-xs text-muted">
+                      {formatBusinessObjectType(item.object_type)} ·{" "}
+                      {formatSourceSystem(item.source_system)} / {item.source_id}
+                    </div>
                   </div>
+                  <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-xs text-muted">
+                    {formatBusinessObjectType(item.object_type)}
+                  </span>
                 </div>
-                <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-xs text-muted">
-                  {formatBusinessObjectType(item.object_type)}
-                </span>
+                {fields.length ? (
+                  <dl className="mt-3 space-y-2 text-sm">
+                    {fields.map((field) => (
+                      <div key={field.key} className="flex justify-between gap-3">
+                        <dt className="shrink-0 text-muted">{field.label}</dt>
+                        <dd className="text-right text-ink">{field.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="mt-3 text-sm text-muted">暂无详情字段</p>
+                )}
               </div>
-              <pre className="mt-3 overflow-auto text-xs text-muted">
-                {JSON.stringify(item.data, null, 2)}
-              </pre>
-            </div>
-          ))}
+            );
+          })}
+          {!items.length ? <p className="text-sm text-muted">暂无数据</p> : null}
         </div>
       )}
     </div>
